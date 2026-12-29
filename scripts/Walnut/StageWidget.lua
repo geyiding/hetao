@@ -677,10 +677,11 @@ function WalnutStageWidget:Render(nvg)
         and (GameState.state.opening.step == "drying" or GameState.state.opening.step == "summary") then
         isDual = true
     end
-    Renderer.DrawWoodTableBg(nvg, x, y, w, h, isDual)
+    local cyRatio = (self.mode == "stall") and 0.48 or 0.54
+    Renderer.DrawWoodTableBg(nvg, x, y, w, h, isDual, cyRatio)
 
     local cx = x + w * 0.5
-    local cy = y + h * (self.mode == "stall" and 0.45 or 0.54)
+    local cy = y + h * cyRatio
     local baseR = math.min(w, h) * (self.mode == "stall" and 0.27 or 0.30)
 
     if self.mode == "stall" then
@@ -694,12 +695,12 @@ function WalnutStageWidget:Render(nvg)
             local wb = GameState.FindStallWalnut(picked[2])
             if wa and wb then
                 local rSmall = math.min(w * 0.17, h * 0.25)
-                Renderer.DrawGreenWalnut(nvg, x + w * 0.29, cy + 8, rSmall, wa, {
+                Renderer.DrawGreenWalnut(nvg, x + w * 0.29, cy, rSmall, wa, {
                     highlight = (s.stallFocusId == wa.id),
                     showClueRings = true,
                     shakeAngle = shakeAng,
                 })
-                Renderer.DrawGreenWalnut(nvg, x + w * 0.71, cy + 8, rSmall, wb, {
+                Renderer.DrawGreenWalnut(nvg, x + w * 0.71, cy, rSmall, wb, {
                     highlight = (s.stallFocusId == wb.id),
                     showClueRings = true,
                     shakeAngle = -shakeAng,

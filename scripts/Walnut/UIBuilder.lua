@@ -307,7 +307,7 @@ local function SyncStallUI()
 
     if stallRefs_.pickFocusBtn and focusW then
         local picked = IsPickedInStall(focusW.id)
-        stallRefs_.pickFocusBtn:SetText(picked and "✓已选(点取消)" or "+选入落刀")
+        stallRefs_.pickFocusBtn:SetText(picked and "✓已选" or "+选入")
         stallRefs_.pickFocusBtn:SetStyle({
             backgroundColor = picked and C.btnDone or C.btnActive,
             borderColor = picked and C.q2Good or C.borderGold,
@@ -919,22 +919,22 @@ local function CreateStallView()
     -- 品种切换条（固定位置、绝不弹跳！）
     local varietyBar = UI.Row {
         width = "100%",
-        height = 50,
+        height = 58,
         gap = 6,
         alignItems = "center",
         children = {
             UI.Button {
-                text = "◀",
+                text = "<",
                 variant = "secondary",
-                width = 44,
-                height = 46,
-                fontSize = 16,
+                width = 42,
+                height = 54,
+                fontSize = 18,
                 onClick = function() SwitchVariety(-1) end,
             },
             UI.Panel {
                 flexGrow = 1,
                 flexBasis = 0,
-                height = 46,
+                height = 54,
                 justifyContent = "center",
                 alignItems = "center",
                 backgroundColor = C.card,
@@ -945,18 +945,18 @@ local function CreateStallView()
                 children = { stallRefs_.varTitle, stallRefs_.varSub },
             },
             UI.Button {
-                text = "▶",
+                text = ">",
                 variant = "secondary",
-                width = 44,
-                height = 46,
-                fontSize = 16,
+                width = 42,
+                height = 54,
+                fontSize = 18,
                 onClick = function() SwitchVariety(1) end,
             },
             UI.Button {
                 text = "攻略",
                 variant = "secondary",
                 width = 58,
-                height = 46,
+                height = 54,
                 fontSize = 14,
                 paddingHorizontal = 4,
                 onClick = function() Modals.OpenVarietyInfo(GameState.state.selectedVarietyId) end,
@@ -1003,10 +1003,10 @@ local function CreateStallView()
     end
 
     stallRefs_.pickFocusBtn = UI.Button {
-        text = "+选入落刀",
-        width = 112,
+        text = "+选入",
+        width = 86,
         height = 40,
-        fontSize = 13.5,
+        fontSize = 14,
         borderRadius = 7,
         paddingHorizontal = 6,
         onClick = function()
@@ -1700,7 +1700,7 @@ function UIBuilder.BuildRoot()
 
     local topBar = UI.Panel {
         width = "100%",
-        height = 60,
+        height = 68,
         flexDirection = "row",
         alignItems = "center",
         justifyContent = "space-between",

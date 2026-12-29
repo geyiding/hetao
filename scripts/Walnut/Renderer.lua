@@ -54,7 +54,9 @@ end
 ---@param w number
 ---@param h number
 ---@param dualPad? boolean
-function Renderer.DrawWoodTableBg(nvg, x, y, w, h, dualPad)
+---@param centerYRatio? number
+function Renderer.DrawWoodTableBg(nvg, x, y, w, h, dualPad, centerYRatio)
+    local cyRatio = centerYRatio or 0.53
     -- 紫檀暗木底色渐变
     nvgBeginPath(nvg)
     nvgRect(nvg, x, y, w, h)
@@ -102,13 +104,13 @@ function Renderer.DrawWoodTableBg(nvg, x, y, w, h, dualPad)
     end
 
     if dualPad then
-        local padR = math.min(w * 0.21, h * 0.38)
-        local cy = y + h * 0.55
+        local padR = math.min(w * 0.21, h * 0.36)
+        local cy = y + h * cyRatio
         DrawSinglePad(x + w * 0.29, cy, padR)
         DrawSinglePad(x + w * 0.71, cy, padR)
     else
-        local padR = math.min(w, h) * 0.43
-        DrawSinglePad(x + w * 0.5, y + h * 0.53, padR)
+        local padR = math.min(w, h) * 0.42
+        DrawSinglePad(x + w * 0.5, y + h * cyRatio, padR)
     end
     nvgRestore(nvg)
 end
