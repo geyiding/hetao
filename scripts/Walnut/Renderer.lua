@@ -501,57 +501,76 @@ local function DrawDefectsOverlay(nvg, rx, ry, w, patinaYears)
     end
 end
 
---- 绘制正面核桃的天然深邃沟壑纹路
+--- 绘制正面核桃的天然深邃有机沟壑纹路（流水/麒麟脑回纹质感）
 local function DrawFrontGrooves(nvg, rx, ry, w, baseR, baseG, baseB)
     local rng = RandomGenerator()
     rng:SetSeed(w.seed + 109)
 
-    local grooveDarkR = baseR * 0.42
-    local grooveDarkG = baseG * 0.38
-    local grooveDarkB = baseB * 0.34
+    local grooveDarkR = baseR * 0.40
+    local grooveDarkG = baseG * 0.36
+    local grooveDarkB = baseB * 0.31
     local grooveHiR = math.min(255, baseR * 1.24)
-    local grooveHiG = math.min(255, baseG * 1.20)
-    local grooveHiB = math.min(255, baseB * 1.15)
+    local grooveHiG = math.min(255, baseG * 1.19)
+    local grooveHiB = math.min(255, baseB * 1.12)
 
-    local count = w.fullMeat and 9 or 6
     nvgLineCap(nvg, NVG_ROUND)
-    for i = 1, count do
-        local side = (i % 2 == 0) and 1 or -1
-        local t = (i / (count + 1))
-        local yStart = Lerp(-ry * 0.62, ry * 0.62, t)
-        local xIn = side * rx * rng:Range(0.08, 0.24)
-        local xOut = side * rx * rng:Range(0.55, 0.78)
-        local yMid = yStart + rng:Range(-ry * 0.18, ry * 0.18)
-        local yEnd = yStart + rng:Range(-ry * 0.12, ry * 0.24)
+    nvgLineJoin(nvg, NVG_ROUND)
 
-        -- 深沟暗线
-        nvgBeginPath(nvg)
-        nvgMoveTo(nvg, xIn, yStart)
-        nvgQuadTo(nvg, (xIn + xOut) * 0.55, yMid, xOut, yEnd)
-        StrokeRGBA(nvg, grooveDarkR, grooveDarkG, grooveDarkB, 170)
-        nvgStrokeWidth(nvg, math.max(1.4, rx * 0.055 * w.patternScore))
-        nvgStroke(nvg)
-
-        -- 筋脊亮边
-        nvgBeginPath(nvg)
-        nvgMoveTo(nvg, xIn, yStart - 1.5)
-        nvgQuadTo(nvg, (xIn + xOut) * 0.55, yMid - 1.5, xOut, yEnd - 1.5)
-        StrokeRGBA(nvg, grooveHiR, grooveHiG, grooveHiB, 125)
-        nvgStrokeWidth(nvg, math.max(0.9, rx * 0.025))
-        nvgStroke(nvg)
-    end
-
-    -- 垂直主脉络（狮子头经典流水/麒麟纹感）
+    -- 1. 左右两侧顺着核桃球面弧度蜿蜒的纵向流水主沟（从尖向底发散）
     for _, side in ipairs({ -1, 1 }) do
-        nvgBeginPath(nvg)
-        nvgMoveTo(nvg, side * rx * 0.28, -ry * 0.65)
-        nvgBezierTo(nvg,
-            side * rx * 0.48, -ry * 0.22,
-            side * rx * 0.22, ry * 0.24,
-            side * rx * 0.40, ry * 0.66)
-        StrokeRGBA(nvg, grooveDarkR, grooveDarkG, grooveDarkB, 155)
-        nvgStrokeWidth(nvg, math.max(1.6, rx * 0.055))
-        nvgStroke(nvg)
+        local lanes = w.fullMeat and { 0.24, 0.50, 0.72 } or { 0.28, 0.58 }
+        for li, lane in ipairs(lanes) do
+            local x0 = side * rx * (lane * 0.55)
+            local y0 = -ry * (0.76 - li * 0.06)
+            local c1x = side * rx * Clamp(lane + rng:Range(-0.08, 0.14), 0.12, 0.84)
+            local c1y = -ry * rng:Range(0.22, 0.42)
+            local c2x = side * rx * Clamp(lane + rng:Range(-0.14, 0.12), 0.12, 0.84)
+            local c2y = ry * rng:Range(0.18, 0.42)
+            local x3 = side * rx * (lane * 0.62)
+            local y3 = ry * (0.75 - li * 0.06)
+
+            -- 亮面肉脊边
+            nvgBeginPath(nvg)
+            nvgMoveTo(nvg, x0 - side * 1.4, y0)
+            nvgBezierTo(nvg, c1x - side * 1.4, c1y, c2x - side * 1.4, c2y, x3 - side * 1.4, y3)
+            StrokeRGBA(nvg, grooveHiR, grooveHiG, grooveHiB, 115)
+            nvgStrokeWidth(nvg, math.max(1.2, rx * 0.048))
+            nvgStroke(nvg)
+
+            -- 深邃沟壑主线
+            nvgBeginPath(nvg)
+            nvgMoveTo(nvg, x0, y0)
+            nvgBezierTo(nvg, c1x, c1y, c2x, c2y, x3, y3)
+            StrokeRGBA(nvg, grooveDarkR, grooveDarkG, grooveDarkB, 165)
+            nvgStrokeWidth(nvg, math.max(1.5, rx * 0.044 * w.patternScore))
+            nvgStroke(nvg)
+        end
+
+        -- 2. 有机卷曲的枝杈短凹纹（麒麟/满肉点状连纹）
+        local branchCount = w.fullMeat and 6 or 4
+        for bi = 1, branchCount do
+            local bt = (bi / (branchCount + 1))
+            local by = Lerp(-ry * 0.56, ry * 0.56, bt)
+            local maxW = math.sqrt(math.max(0.12, 1.0 - (by / ry) ^ 2))
+            local bx1 = side * rx * rng:Range(0.16, 0.36) * maxW
+            local bx2 = side * rx * rng:Range(0.50, 0.78) * maxW
+            local bcy = by + rng:Range(-ry * 0.16, ry * 0.16)
+            local by2 = by + rng:Range(-ry * 0.10, ry * 0.14)
+
+            nvgBeginPath(nvg)
+            nvgMoveTo(nvg, bx1, by - 1.3)
+            nvgQuadTo(nvg, (bx1 + bx2) * 0.5, bcy - 1.3, bx2, by2 - 1.3)
+            StrokeRGBA(nvg, grooveHiR, grooveHiG, grooveHiB, 100)
+            nvgStrokeWidth(nvg, math.max(1.0, rx * 0.026))
+            nvgStroke(nvg)
+
+            nvgBeginPath(nvg)
+            nvgMoveTo(nvg, bx1, by)
+            nvgQuadTo(nvg, (bx1 + bx2) * 0.5, bcy, bx2, by2)
+            StrokeRGBA(nvg, grooveDarkR, grooveDarkG, grooveDarkB, 145)
+            nvgStrokeWidth(nvg, math.max(1.3, rx * 0.036 * w.patternScore))
+            nvgStroke(nvg)
+        end
     end
 end
 

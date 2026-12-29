@@ -31,7 +31,7 @@ function Modals.OpenGlossary()
 
     local modal = UI.Modal {
         title = "文玩赌青皮 · 行话宝典",
-        size = "lg",
+        size = "fullscreen",
         closeOnOverlay = true,
         closeOnEscape = true,
         showCloseButton = true,
@@ -109,7 +109,7 @@ function Modals.OpenWalnutDetail(w)
 
     local modal = UI.Modal {
         title = w.varietyName .. " · 详鉴与盘玩预览",
-        size = "lg",
+        size = "fullscreen",
         closeOnOverlay = true,
         closeOnEscape = true,
         showCloseButton = true,
@@ -335,7 +335,7 @@ function Modals.OpenAccountModal(onChanged)
 
     local modal = UI.Modal {
         title = "掌柜账房 · 试玩辅助",
-        size = "md",
+        size = "sm",
         closeOnOverlay = true,
         closeOnEscape = true,
         showCloseButton = true,
