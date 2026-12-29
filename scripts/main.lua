@@ -1,133 +1,96 @@
--- ============================================================================
--- scripts/main.lua
--- 《青皮开核录》—— 文玩核桃「赌青皮」专业模拟器（手机竖屏 Demo）
--- 基于 UrhoX urhox-libs/UI (Yoga Flexbox + NanoVG) + 程序化音效
--- ============================================================================
-
-local UI = require("urhox-libs/UI")
-local Audio = require("Walnut.Audio")
-local GameState = require("Walnut.GameState")
-local UIBuilder = require("Walnut.UIBuilder")
-
----@type Panel|nil
-local uiRoot_ = nil
-
-local CONFIG = {
-    Title = "青皮开核录 · 文玩赌青皮模拟器",
-}
-
--- ============================================================================
--- 生命周期函数
--- ============================================================================
-
+-- 《开个核桃》 TapTap Maker / UrhoX
+local UI=require("urhox-libs/UI")
+local App=require("Walnut/App")
+local Store=require("Walnut/Store")
+local Audio=require("Walnut/Audio")
+local Stage=require("Walnut/StageWidget")
+local View=require("Walnut/UIBuilder")
+local app,surface
+local function scale() return app.scale end
+local function layout(force)
+    local w,h=graphics:GetWidth(),graphics:GetHeight()
+    if w<1 or h<1 then return end
+    local safe=GetSafeAreaInsets and GetSafeAreaInsets(false)
+    local left=safe and safe.min.x or 0
+    local right=safe and safe.max.x or 0
+    local top=safe and safe.min.y or 0
+    local bottom=safe and safe.max.y or 0
+    if top>h*.18 then top=0 end
+    if bottom>h*.18 then bottom=0 end
+    if sdk and sdk.GetNativeExitMenuRect then
+        local ok,menu=pcall(sdk.GetNativeExitMenuRect,sdk)
+        if ok and type(menu)=="table" and menu.bottom then
+            local below=menu.bottom*h
+            if below>0 and below<h*.15 then top=math.max(top,below) end
+        end
+    end
+    local available=h-top-bottom
+    local span=w-left-right
+    if available/span<1.75 then span=available*390/844 end
+    span=math.min(span,available*390/684)
+    local factor=span/390
+    local x=math.floor(left+(w-left-right-span)*.5+.5)
+    if not force and app.w==w and app.height==h and app.scale==factor and app.top==top and app.bottom==bottom and app.x==x then return end
+    app.w,app.height,app.x,app.top,app.bottom=w,h,x,top,bottom
+    app.scale,app.h,app.ox,app.oy=factor,available/factor,x/factor,top/factor
+    if surface then
+        app:cancelPointer()
+        UI.SetScale(scale)
+        surface:SetStyle({left=app.ox,top=app.oy,width=390,height=app.h})
+        UI.Layout()
+    end
+    Stage.resize(x,math.floor(top+.5),math.floor(span+.5),math.floor(available+.5),app.h)
+end
 function Start()
-    graphics.windowTitle = CONFIG.Title
-    print("=== Starting " .. CONFIG.Title .. " ===")
-
-    -- 1. 初始化定制中式紫檀鎏金 UI 主题 + 移动端响应式缩放
-    local baseTheme = UI.Theme.GetRegisteredTheme("game-dark") --[[@as table]]
-    local walnutTheme = UI.Theme.ExtendTheme(baseTheme, {
-        colors = {
-            primary = { 196, 138, 46, 255 },
-            primaryHover = { 218, 160, 66, 255 },
-            primaryPressed = { 158, 108, 32, 255 },
-            primaryText = { 244, 202, 106, 255 },
-            primaryGlow = { 240, 192, 92, 255 },
-            background = { 21, 15, 12, 255 },
-            surface = { 34, 25, 19, 248 },
-            surfaceAlt = { 46, 34, 25, 248 },
-            text = { 248, 240, 224, 255 },
-            textSecondary = { 194, 176, 148, 255 },
-            border = { 176, 138, 76, 110 },
-            borderFocus = { 238, 196, 102, 220 },
-        },
-        components = {
-            Button = {
-                variantTextColor = {
-                    primary = { 255, 250, 236, 255 },
-                },
-                variantBackgroundGradient = {
-                    primary = { direction = "to-bottom", from = { 216, 160, 64, 255 }, to = { 166, 110, 32, 255 } },
-                },
-                variantHoverBackgroundGradient = {
-                    primary = { direction = "to-bottom", from = { 232, 178, 82, 255 }, to = { 184, 126, 42, 255 } },
-                },
-                variantPressedBackgroundGradient = {
-                    primary = { direction = "to-bottom", from = { 152, 102, 28, 255 }, to = { 152, 102, 28, 255 } },
-                },
-                variantBoxShadow = {
-                    primary = { { x = 0, y = 2, blur = 14, color = { 212, 154, 52, 72 } } },
-                },
-                variantHoverBoxShadow = {
-                    primary = { { x = 0, y = 2, blur = 18, color = { 236, 182, 76, 110 } } },
-                },
-                variantPressedBoxShadow = {
-                    primary = { { x = 0, y = 1, blur = 8, color = { 180, 122, 36, 60 } } },
-                },
-            },
-        },
-    })
-
-    UI.Init({
-        theme = walnutTheme,
-        fonts = {
-            {
-                family = "sans",
-                weights = {
-                    normal = "Fonts/MiSans-Regular.ttf",
-                },
-            },
-        },
-        scale = UI.Scale.DEFAULT,
-    })
-
-    -- 将 Toast 固定在顶部（避开底部操作栏）
-    local toastInst = UI.Toast.GetGlobal({ position = "top", maxToasts = 2 })
-    if toastInst then
-        toastInst:SetPosition("top")
-    end
-
-    -- 2. 初始化程序化音效
-    Audio.Init()
-
-    -- 3. 初始化游戏状态（读档或开新档）
-    GameState.Init()
-
-    -- 4. 构建竖屏 UI 根控件并挂载
-    uiRoot_ = UIBuilder.BuildRoot()
-    UI.SetRoot(uiRoot_)
-
-    -- 5. 订阅快捷键（桌面端方便调试与体验）
-    SubscribeToEvent("KeyDown", "HandleKeyDown")
-
-    -- 首次欢迎提示
-    if GameState.state.totalOpened == 0 then
-        UI.Toast.InfoGlobal("欢迎来到核农果摊！先点青皮“相面”，挑好 1~2 颗再付钱落刀！", 3.5)
-    end
-
-    print(string.format("[Main] UI ready (viewport: %dx%d, dpr=%.2f, scale=%.2f)",
-        graphics:GetWidth(), graphics:GetHeight(), graphics:GetDPR(), UI.GetScale()))
+    graphics.windowTitle="开个核桃"
+    app=App.new()
+    Stage.init()
+    layout(true)
+    UI.Init({theme="default-dark",scale=scale,fonts={
+        {family="sans",weights={normal="Fonts/MiSans-Regular.ttf",bold="Fonts/MiSans-Bold.ttf"}},
+        {family="serif",weights={normal="Fonts/MarketSerif.ttf"}},
+        {family="brush",weights={normal="Fonts/MarketBrush.ttf"}},
+    }})
+    Audio.init(Stage.scene,app.store.data.prefs)
+    local root
+    root,surface=View.create(app)
+    UI.SetRoot(root)
+    app:pose()
+    SubscribeToEvent("Update","WalnutUpdate")
+    SubscribeToEvent("InputFocus","WalnutFocus")
+    if app.store.data.best>0 then app.rank:sync(false) end
+    print("[Walnut] ready")
 end
-
+function WalnutUpdate(_,ev)
+    local dt=math.max(0,ev["TimeStep"]:GetFloat())
+    if time.frameNumber%20==0 or graphics:GetWidth()~=app.w or graphics:GetHeight()~=app.height then layout(false) end
+    if app.store.uid~=Store.account() then
+        app.rank.epoch=app.rank.epoch+1
+        local nextApp=App.new()
+        surface.app=nextApp
+        nextApp.surround=app.surround
+        nextApp.surround.owner=nextApp
+        app=nextApp
+        Audio.prefs=app.store.data.prefs
+        Audio.refresh()
+        layout(true)
+    end
+    app:tick(math.min(.05,dt),dt)
+end
+function WalnutFocus(_,ev)
+    local focus=ev:GetBool("Focus") and not ev:GetBool("Minimized")
+    app.paused=not focus
+    Audio.paused=not focus
+    app:cancelPointer()
+    Audio.refresh()
+    if not focus and app.store.dirty then app.store:commit() end
+end
 function Stop()
-    Audio.Shutdown()
+    if app then app:cancelPointer() end
+    if app and app.store.dirty then app.store:commit() end
+    if app then app.rank.epoch=app.rank.epoch+1 end
+    Audio.paused=true
+    if Audio.prefs then Audio.refresh() end
     UI.Shutdown()
-    uiRoot_ = nil
-    print("=== Stopped " .. CONFIG.Title .. " ===")
-end
-
----@param eventType string
----@param eventData KeyDownEventData
-function HandleKeyDown(eventType, eventData)
-    local key = eventData["Key"]:GetInt()
-    if key == KEY_1 then
-        GameState.state.currentTab = "stall"
-        UIBuilder.Refresh()
-    elseif key == KEY_2 then
-        GameState.state.currentTab = "bench"
-        UIBuilder.Refresh()
-    elseif key == KEY_3 then
-        GameState.state.currentTab = "vault"
-        UIBuilder.Refresh()
-    end
+    app,surface=nil,nil
 end

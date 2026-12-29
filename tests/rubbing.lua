@@ -1,0 +1,72 @@
+-- Only new object-space area may affect a quote. Check both ordinary runs and
+-- the old fixed-crown checkpoint, without opening any account files.
+local Game=require("Walnut/GameState")
+local Rub=require("Walnut/Rub")
+local function specimen(defect,half)
+    for i=23000,36000 do
+        local s=Game.new(i)
+        local w=s.stock[2]
+        if w.defect==defect and (not not w.shortRib)==(half or false) and w.ribs==2 then
+            assert(Game.buy(s,2))
+            return s,w
+        end
+    end
+    error("missing QA specimen")
+end
+local function stamp(s,x,y,z,r,d)
+    local n=math.sqrt(x*x+y*y+z*z)
+    return Rub.stamp(s,x/n,y/n,z/n,r or .245,d or 63)
+end
+local s,w=specimen(2)
+local cash=s.cash
+assert(stamp(s,0,0,-1,.155,24) and s.stage=="knife")
+assert(not Game.dispose(s,false))
+assert(stamp(s,0,0,-1) and s.stage=="window" and w.rub.seen.front)
+local first=Game.offer(w)
+assert(not w.rub.seen.bad and s.cash==cash)
+local mask=table.concat(w.rub.rows)
+local revision=w.rub.rev
+for i=1,100 do assert(not stamp(s,0,0,-1)) end
+assert(Game.offer(w)==first and revision==w.rub.rev and mask==table.concat(w.rub.rows))
+local center=w.rub.rows[1+Rub.H//2]
+assert(center:byte(1)==111 and center:byte(Rub.W)>48 and center:byte(1+Rub.W//2)==48)
+assert(stamp(s,.23,0,1) and w.rub.seen.bad)
+local damaged=Game.offer(w)
+assert(damaged<first and w.rub.events[1].key=="bad" and w.rub.events[1].delta==damaged-first)
+assert(s.cash==cash and s.opened==1)
+local saved=cjson.encode(s)
+local restored=cjson.decode(saved)
+assert(Game.valid(restored) and Game.offer(restored.current)==damaged)
+assert(table.concat(restored.current.rub.rows)==table.concat(w.rub.rows))
+assert(Game.dispose(restored,false) and restored.cash==cash+damaged)
+assert(not Game.dispose(restored,false) and not stamp(restored,0,0,-1))
+print(("Rub: front %d -> rear crack %d, cash %d, serialized bytes %d"):format(first,damaged,restored.cash,#saved))
+local corrupt=cjson.decode(saved)
+corrupt.current.rub.rows[1]="x"
+assert(not Game.valid(corrupt))
+for _,sample in ipairs({{1,.47,-.42,1},{3,0,1,0},{4,.34,.14,.93}}) do
+    s,w=specimen(sample[1])
+    assert(stamp(s,sample[2],sample[3],sample[4]))
+    assert(w.rub.seen[sample[1]==3 and "tip" or "bad"])
+    assert(Game.strip(s) and w.rub==nil and not Game.strip(s))
+end
+s,w=specimen(0,true)
+assert(Game.cut(s) and not w.rub)
+local initial=w.bid
+assert(stamp(s,0,.15,-1) and w.rub.cap and w.rub.seen.half and w.rub.seen.tip)
+assert(Game.offer(w)<initial)
+s,w=specimen(0)
+assert(Game.strip(s) and Game.dispose(s,true) and #s.bag==1)
+s,w=specimen(0)
+assert(stamp(s,0,-1,0) and w.rub.seen.base)
+local pole=w.rub.rows[1]
+assert(pole==string.rep("o",Rub.W))
+for j=-8,8 do
+    local lat=math.pi*j/16
+    for i=0,33 do
+        local theta=2*math.pi*i/34
+        stamp(s,math.cos(lat)*math.sin(theta),math.sin(lat),math.cos(lat)*math.cos(theta))
+    end
+end
+assert(w.rub.area>.97 and w.rub.area<=1 and Game.offer(w)==w.value and Game.valid(s))
+print("Repeated rub, seams, poles, direct peel, legacy tip, half rib, damage, settlement and saturation passed")

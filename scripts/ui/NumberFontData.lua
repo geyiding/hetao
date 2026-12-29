@@ -1,0 +1,32 @@
+return {
+    styles = {
+        crit = {
+            atlas = "num_crit.png",
+            atlasWidth = 1024,
+            atlasHeight = 448,
+            lineHeight = 113,
+            glyphs = {
+                ["0"] = { x = 8, y = 8, w = 93, h = 134, xOffset = -11, yOffset = -11.0, advance = 77 },
+                ["1"] = { x = 109, y = 8, w = 87, h = 134, xOffset = -10, yOffset = -11.5, advance = 71 },
+                ["2"] = { x = 204, y = 8, w = 98, h = 134, xOffset = -10, yOffset = -11.5, advance = 83 },
+                ["3"] = { x = 310, y = 8, w = 98, h = 135, xOffset = -9, yOffset = -11.0, advance = 83 },
+                ["4"] = { x = 416, y = 8, w = 97, h = 132, xOffset = -9, yOffset = -10.5, advance = 84 },
+                ["5"] = { x = 521, y = 8, w = 102, h = 134, xOffset = -9, yOffset = -11.0, advance = 88 },
+                ["6"] = { x = 631, y = 8, w = 96, h = 135, xOffset = -11, yOffset = -12.0, advance = 80 },
+                ["7"] = { x = 735, y = 8, w = 91, h = 133, xOffset = -9, yOffset = -11.0, advance = 77 },
+                ["8"] = { x = 834, y = 8, w = 93, h = 136, xOffset = -10, yOffset = -12.0, advance = 78 },
+                ["9"] = { x = 8, y = 152, w = 95, h = 134, xOffset = -8, yOffset = -11.0, advance = 82 },
+                ["."] = { x = 111, y = 152, w = 53, h = 56, xOffset = -10, yOffset = 67, advance = 38 },
+                ["+"] = { x = 172, y = 152, w = 87, h = 89, xOffset = -10, yOffset = 11.0, advance = 73 },
+                ["-"] = { x = 267, y = 152, w = 80, h = 50, xOffset = -9, yOffset = 30.0, advance = 68 },
+                ["万"] = { x = 355, y = 152, w = 139, h = 129, xOffset = -9, yOffset = -8.92, advance = 125 },
+                ["亿"] = { x = 502, y = 152, w = 121, h = 129, xOffset = -9, yOffset = -8.4, advance = 108 },
+                ["兆"] = { x = 631, y = 152, w = 127, h = 129, xOffset = -9, yOffset = -8.92, advance = 114 },
+                ["京"] = { x = 766, y = 152, w = 127, h = 129, xOffset = -9, yOffset = -8.4, advance = 113 },
+                ["!"] = { x = 901, y = 152, w = 69, h = 136, xOffset = -9, yOffset = -12.5, advance = 56 },
+                ["暴"] = { x = 8, y = 296, w = 121, h = 129, xOffset = -8, yOffset = -7.92, advance = 109 },
+                ["[icon]"] = { x = 137, y = 296, w = 126, h = 128, xOffset = -8, yOffset = -9.0, advance = 117 },
+            },
+        },
+    },
+}

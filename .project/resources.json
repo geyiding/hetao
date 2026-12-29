@@ -1,13 +1,14 @@
 {
   "$schema": "../schemas/resources.schema.json",
-
-  "preload_groups": [
-
-  ],
-
+  "preload_groups": ["stall"],
   "groups": {
-    "default": [
-      "**"
-    ]
+    "stall": [
+      "Textures/Market.png",
+      "Fonts/MarketBrush.ttf",
+      "Fonts/MarketSerif.ttf",
+      "ui/number_fonts/num_crit.png",
+      "Audio/**"
+    ],
+    "default": ["**"]
   }
 }

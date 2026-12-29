@@ -1,503 +1,142 @@
--- ============================================================================
--- scripts/Walnut/Modals.lua
--- 规范化游戏弹窗模块（遵循 @CTM_game-ui-design 清晰大字层级与开关缩放动画）：
---   1. 行话宝典（14~16pt 舒适阅读）
---   2. 品种产地与行家攻略弹窗
---   3. 单果详鉴 & 十年盘玩包浆模拟器
---   4. 掌柜账房（战绩统计 / 音效开关 / 体验补贴 / 清档重开）
--- ============================================================================
-
-local UI = require("urhox-libs/UI")
-local Data = require("Walnut.Data")
-local Audio = require("Walnut.Audio")
-local GameState = require("Walnut.GameState")
-local StageWidget = require("Walnut.StageWidget")
-
-local Modals = {}
-
--- 高对比温润文玩色板（结合 @CTM_game-ui-design 6级品质色）
-local C = {
-    cardBg = { 46, 33, 24, 255 },
-    cardBorder = { 196, 154, 86, 150 },
-    gold = { 255, 224, 102, 255 },
-    ivory = { 252, 244, 228, 255 },
-    sub = { 216, 198, 170, 255 },
-    green = { 162, 255, 148, 255 },
-    cyan = { 114, 242, 245, 255 },
-    red = { 255, 102, 86, 255 },
-    warn = { 255, 204, 86, 255 },
-}
-
---- 遵循 @CTM_game-ui-design 的 0.22s easeOutCubic 弹出动画
----@param modal Modal
-local function OpenWithAnim(modal)
-    modal:Open()
-    modal:Animate({
-        keyframes = {
-            [0] = { opacity = 0, scale = 0.88 },
-            [1] = { opacity = 1, scale = 1.0 },
-        },
-        duration = 0.22,
-        easing = "easeOutCubic",
-        fillMode = "forwards",
-    })
+local P=require("Walnut/Renderer")
+local G=require("Walnut/GameState")
+local D=require("Walnut/Data")
+local Notes=require("Walnut/UpdateNotes")
+local M={}
+local text,btn,white,gold,soft,jade,red=P.text,P.button,P.white,P.gold,P.soft,P.jade,P.red
+local function line(y,s,col,size)
+    text(195,y,s,size or 15,col or white,nil,nil,304)
 end
-
---- 打开【品种攻略详情】弹窗（把品种长简介从主屏移入这里，保持主屏清爽！）
----@param varietyId string
-function Modals.OpenVarietyInfo(varietyId)
-    Audio.Play("walnut_tap", 0.75)
-    local v = Data.VARIETY_MAP[varietyId] or Data.VARIETIES[1]
-
-    local modal = UI.Modal {
-        title = v.name .. " · 品种档案",
-        size = "sm",
-        closeOnOverlay = true,
-        closeOnEscape = true,
-        showCloseButton = true,
-        onClose = function(self) self:Destroy() end,
-    }
-
-    modal:AddContent(UI.Panel {
-        width = "100%",
-        gap = 10,
-        children = {
-            UI.Label {
-                text = string.format("产地：%s ｜ 定位：%s", v.origin, v.tier),
-                fontSize = 15,
-                fontWeight = "bold",
-                fontColor = C.gold,
-            },
-            UI.Label {
-                text = string.format("青皮单价：¥%d / 颗 （按对 ¥%d）", v.price, v.price * 2),
-                fontSize = 15,
-                fontWeight = "bold",
-                fontColor = C.green,
-            },
-            UI.Panel {
-                width = "100%",
-                padding = 12,
-                gap = 6,
-                backgroundColor = C.cardBg,
-                borderRadius = 8,
-                borderWidth = 1,
-                borderColor = C.cardBorder,
-                children = {
-                    UI.Label { text = "品种特征", fontSize = 14, fontWeight = "bold", fontColor = C.gold },
-                    UI.Label { text = v.feature, fontSize = 14, fontColor = C.ivory, whiteSpace = "normal", lineHeight = 1.45 },
-                },
-            },
-            UI.Panel {
-                width = "100%",
-                padding = 12,
-                gap = 6,
-                backgroundColor = { 54, 34, 24, 255 },
-                borderRadius = 8,
-                borderWidth = 1,
-                borderColor = C.warn,
-                children = {
-                    UI.Label { text = "老玩家挑果口诀", fontSize = 14, fontWeight = "bold", fontColor = C.warn },
-                    UI.Label { text = v.riskTip, fontSize = 14, fontColor = C.ivory, whiteSpace = "normal", lineHeight = 1.45 },
-                },
-            },
-        },
-    })
-
-    modal:SetFooter(UI.Button {
-        text = "知道了",
-        variant = "primary",
-        width = "100%",
-        height = 44,
-        fontSize = 16,
-        onClick = function() modal:Close() end,
-    })
-
-    OpenWithAnim(modal)
+local function box(app,title,height,close)
+    local y=math.floor((app.h-height)*.5)
+    P.fill(0,0,390,app.h,0x080C0C,132)
+    P.plaque(17,y,356,height,"board",15)
+    text(195,y+39,title,30,gold,nil,"brush",249)
+    if close~=false then
+        P.circle(342,y+31,15,gold,145,1)
+        P.line(336,y+25,348,y+37,gold,1.5)
+        P.line(336,y+37,348,y+25,gold,1.5)
+        P.hit("close",320,y+9,45,45)
+    end
+    P.rule(y+69,300)
+    return y
 end
-
---- 打开【行话宝典】弹窗
-function Modals.OpenGlossary()
-    Audio.Play("walnut_tap", 0.75)
-
-    local modal = UI.Modal {
-        title = "文玩赌青皮 · 行话宝典",
-        size = "fullscreen",
-        closeOnOverlay = true,
-        closeOnEscape = true,
-        showCloseButton = true,
-        onClose = function(self) self:Destroy() end,
-    }
-
-    local listChildren = {}
-    for _, sec in ipairs(Data.GLOSSARY) do
-        table.insert(listChildren, UI.Label {
-            text = sec.category,
-            fontSize = 16,
-            fontWeight = "bold",
-            fontColor = C.gold,
-            marginTop = 10,
-            marginBottom = 4,
-        })
-        for _, item in ipairs(sec.items) do
-            table.insert(listChildren, UI.Panel {
-                width = "100%",
-                padding = 12,
-                gap = 5,
-                backgroundColor = C.cardBg,
-                borderRadius = 9,
-                borderWidth = 1,
-                borderColor = C.cardBorder,
-                children = {
-                    UI.Label {
-                        text = item.term,
-                        fontSize = 15,
-                        fontWeight = "bold",
-                        fontColor = C.ivory,
-                        whiteSpace = "normal",
-                    },
-                    UI.Label {
-                        text = item.text,
-                        fontSize = 13.5,
-                        fontColor = C.sub,
-                        whiteSpace = "normal",
-                        lineHeight = 1.5,
-                    },
-                },
-            })
-        end
-    end
-
-    modal:AddContent(UI.ScrollView {
-        width = "100%",
-        height = 500,
-        scrollY = true,
-        children = {
-            UI.Panel {
-                width = "100%",
-                gap = 8,
-                paddingRight = 6,
-                children = listChildren,
-            },
-        },
-    })
-
-    modal:SetFooter(UI.Button {
-        text = "懂了，回案台实战",
-        variant = "primary",
-        width = "100%",
-        height = 46,
-        fontSize = 16,
-        onClick = function() modal:Close() end,
-    })
-
-    OpenWithAnim(modal)
-end
-
---- 打开【单果详鉴 & 十年盘玩模拟】弹窗
----@param w Walnut
-function Modals.OpenWalnutDetail(w)
-    Audio.Play("walnut_tap", 0.75)
-
-    local modal = UI.Modal {
-        title = w.varietyName .. " · 详鉴与盘玩",
-        size = "fullscreen",
-        closeOnOverlay = true,
-        closeOnEscape = true,
-        showCloseButton = true,
-        onClose = function(self) self:Destroy() end,
-    }
-
-    local stage = StageWidget.Stage {
-        mode = "patina",
-        singleWalnut = w,
-        patinaYears = 0.0,
-        width = "100%",
-        height = 215,
-    }
-
-    local patinaDescLabel = UI.Label {
-        text = "0.0 年（新开白茬）— 拖动滑块体验十年包浆与瑕疵演进",
-        fontSize = 14,
-        fontColor = C.gold,
-        whiteSpace = "normal",
-        lineHeight = 1.4,
-    }
-
-    local function GetPatinaNote(years)
-        local hasYinpi = false
-        local hasYellow = false
-        for _, dId in ipairs(w.defects) do
-            if dId == "yinpi_heavy" or dId == "yinpi_spot" then hasYinpi = true end
-            if dId == "yellow_tip" or dId == "yellow_skin" then hasYellow = true end
-        end
-        if years < 0.2 then
-            return "0.0 年（白茬干果）— 刚阴干定型，尚未挂瓷上色。"
-        elseif years < 2.0 then
-            local extra = hasYinpi and "【注意】阴皮黑斑已开始变黑变重！" or
-                (hasYellow and "黄尖/黄皮色差正缓慢追赶过渡。" or "表面开始打底挂瓷，渐显温润油光。")
-            return string.format("盘玩 %.1f 年：%s", years, extra)
-        elseif years < 6.0 then
-            local extra = hasYinpi and "【硬伤实证】阴皮不但没消，反而越盘越漆黑！" or
-                (hasYellow and "黄尖色差明显缩小，逐步融合红润。" or "逐渐走红呈深枣红，骨质越密越透亮！")
-            return string.format("盘玩 %.1f 年：%s", years, extra)
-        else
-            local extra = hasYinpi and "【铁律】盘了十年阴皮依旧漆黑刺眼——“宁要黄尖不要阴皮”！" or
-                (w.quality >= 4 and "顶级玉化包浆！透亮牛筋红老玛瑙质感，藏家挚爱！" or "十年老包浆温润沉稳。")
-            return string.format("盘玩 %.1f 年：%s", years, extra)
-        end
-    end
-
-    local slider = UI.Slider {
-        width = "100%",
-        min = 0,
-        max = 10,
-        step = 0.5,
-        value = 0,
-        onChange = function(_, val)
-            stage.patinaYears = val
-            patinaDescLabel:SetText(GetPatinaNote(val))
-        end,
-    }
-
-    local detailChildren = {
-        stage,
-        UI.Panel {
-            width = "100%",
-            padding = 12,
-            gap = 8,
-            backgroundColor = C.cardBg,
-            borderRadius = 9,
-            borderWidth = 1,
-            borderColor = C.cardBorder,
-            children = {
-                UI.Row {
-                    width = "100%",
-                    justifyContent = "space-between",
-                    alignItems = "center",
-                    children = {
-                        UI.Label { text = "十年盘玩模拟", fontSize = 15, fontWeight = "bold", fontColor = C.ivory },
-                        UI.Row {
-                            gap = 8,
-                            children = {
-                                UI.Button {
-                                    text = "敲击听音",
-                                    variant = "secondary",
-                                    height = 34,
-                                    fontSize = 13,
-                                    paddingHorizontal = 10,
-                                    onClick = function() stage:TriggerKnock(w.quality) end,
-                                },
-                                UI.Button {
-                                    text = "切底/正视",
-                                    variant = "secondary",
-                                    height = 34,
-                                    fontSize = 13,
-                                    paddingHorizontal = 10,
-                                    onClick = function() stage:ToggleViewMode() end,
-                                },
-                            },
-                        },
-                    },
-                },
-                slider,
-                patinaDescLabel,
-            },
-        },
-        UI.Panel {
-            width = "100%",
-            padding = 12,
-            gap = 6,
-            backgroundColor = C.cardBg,
-            borderRadius = 9,
-            borderWidth = 1,
-            borderColor = C.cardBorder,
-            children = {
-                UI.Label {
-                    text = string.format("干尺：边 %.1f · 肚 %.1f · 高 %.1f mm ｜ %.1f g",
-                        w.dryEdge, w.dryBelly, w.dryHeight, w.dryWeight),
-                    fontSize = 14.5,
-                    fontWeight = "bold",
-                    fontColor = C.ivory,
-                    whiteSpace = "normal",
-                },
-                UI.Label {
-                    text = string.format("阴干缩尺：湿边 %.1f → %.1f mm (-%.1fmm)",
-                        w.wetEdge, w.dryEdge, w.wetEdge - w.dryEdge),
-                    fontSize = 13.5,
-                    fontColor = C.sub,
-                    whiteSpace = "normal",
-                },
-                UI.Label {
-                    text = string.format("单果估价：¥%d （成本 ¥%d · %s）",
-                        w.estimatedValue, w.buyPrice, w.verdictTag),
-                    fontSize = 16,
-                    fontWeight = "bold",
-                    fontColor = C.gold,
-                    whiteSpace = "normal",
-                },
-            },
-        },
-    }
-
-    local bdItems = {
-        UI.Label { text = "行家估价拆解", fontSize = 15, fontWeight = "bold", fontColor = C.gold },
-    }
-    for _, line in ipairs(w.valueBreakdown) do
-        table.insert(bdItems, UI.Label {
-            text = "• " .. line,
-            fontSize = 13.5,
-            fontColor = C.sub,
-            whiteSpace = "normal",
-            lineHeight = 1.4,
-        })
-    end
-    table.insert(detailChildren, UI.Panel {
-        width = "100%",
-        padding = 12,
-        gap = 5,
-        backgroundColor = C.cardBg,
-        borderRadius = 9,
-        borderWidth = 1,
-        borderColor = C.cardBorder,
-        children = bdItems,
-    })
-
-    if #w.defects > 0 then
-        local dfItems = {
-            UI.Label { text = "瑕疵鉴定说明", fontSize = 15, fontWeight = "bold", fontColor = C.red },
-        }
-        for _, dId in ipairs(w.defects) do
-            local d = Data.DEFECTS[dId]
-            if d then
-                table.insert(dfItems, UI.Label {
-                    text = string.format("[%s·%s] %s", d.name, d.fatal and "致命硬伤" or "轻度瑕疵", d.desc),
-                    fontSize = 13.5,
-                    fontColor = d.fatal and C.red or C.warn,
-                    whiteSpace = "normal",
-                    lineHeight = 1.45,
-                })
+local function rank(app)
+    local y=box(app,"离场身家榜",527)
+    local board=app.rank
+    local online=app.boardTab=="cloud"
+    btn("cloud",38,y+83,151,39,"云端最高",online and "jade" or "dark")
+    btn("local",200,y+83,151,39,"最近十局",not online and "jade" or "dark")
+    local rows=online and board.rows or app.store.data.history
+    local start=(app.boardPage-1)*5
+    local maxPage=math.max(1,math.ceil(#rows/5))
+    if #rows==0 then
+        text(195,y+225,online and board.busy and "正在查榜" or online and "暂无云端成绩" or "还没有离场记录",23,white,nil,"serif")
+        line(y+276,online and board.status or "开一颗青皮，结账后就会记录成绩",soft)
+        if online then btn("retryRank",114,y+315,162,43,"重新查询",board.busy and "dull" or "jade") end
+    else
+        for i=1,5 do
+            local r=rows[i+start]
+            if r then
+                local rowY=y+137+(i-1)*48
+                if r.me then P.fill(34,rowY,322,46,0x2E6757,130,3) end
+                local col=r.me and jade or white
+                text(52,rowY+23,tostring(i+start),17,gold,nil,"bold")
+                text(79,rowY+23,online and r.name or ("开 "..r.count.." 颗   配 "..r.pairs.." 对"),15,col,"l","sans",144)
+                text(337,rowY+23,P.money(r.score),17,gold,"r","bold",109)
+                P.line(40,rowY+46,350,rowY+46,gold,1,45)
             end
         end
-        table.insert(detailChildren, UI.Panel {
-            width = "100%",
-            padding = 12,
-            gap = 6,
-            backgroundColor = { 54, 26, 24, 255 },
-            borderRadius = 9,
-            borderWidth = 1,
-            borderColor = { 218, 86, 74, 160 },
-            children = dfItems,
-        })
+        if maxPage>1 then
+            if app.boardPage>1 then P.arrow("prev",84,y+404,"boardPrev") end
+            text(195,y+404,app.boardPage.." / "..maxPage,15,soft)
+            if app.boardPage<maxPage then P.arrow("next",306,y+404,"boardNext") end
+        end
     end
-
-    modal:AddContent(UI.ScrollView {
-        width = "100%",
-        height = 500,
-        scrollY = true,
-        children = {
-            UI.Panel {
-                width = "100%",
-                gap = 10,
-                paddingRight = 4,
-                children = detailChildren,
-            },
-        },
-    })
-
-    modal:SetFooter(UI.Button {
-        text = "关闭详鉴",
-        variant = "secondary",
-        width = "100%",
-        height = 44,
-        fontSize = 15,
-        onClick = function() modal:Close() end,
-    })
-
-    OpenWithAnim(modal)
+    P.rule(y+437,298)
+    line(y+462,"本机最高  "..P.money(app.store.data.best)..(online and board.mine and ("    云榜第 "..board.mine.." 名") or ""),gold,17)
+    line(y+495,online and "按每位玩家的最高离场金额排名" or "仅记录在这台设备上结账的对局",soft,14)
 end
-
---- 打开【掌柜账房 / 设置 / 补贴】弹窗
----@param onChanged fun()
-function Modals.OpenAccountModal(onChanged)
-    Audio.Play("walnut_tap", 0.75)
-    local s = GameState.state
-    local net = s.totalEarned - s.totalSpent
-
-    local modal = UI.Modal {
-        title = "掌柜账房 · 设置",
-        size = "sm",
-        closeOnOverlay = true,
-        closeOnEscape = true,
-        showCloseButton = true,
-        onClose = function(self) self:Destroy() end,
-    }
-
-    local muteToggleBtn = UI.Button {
-        text = Audio.IsMuted() and "声音：已静音（点击开启）" or "声音：已开启（点击静音）",
-        variant = "secondary",
-        width = "100%",
-        height = 42,
-        fontSize = 14,
-        onClick = function(self)
-            local m = Audio.ToggleMute()
-            self:SetText(m and "声音：已静音（点击开启）" or "声音：已开启（点击静音）")
-            if not m then Audio.Play("walnut_tap", 0.8) end
-        end,
-    }
-
-    modal:AddContent(UI.Panel {
-        width = "100%",
-        gap = 10,
-        children = {
-            UI.Label { text = string.format("流动本金：¥%d", s.money), fontSize = 18, fontWeight = "bold", fontColor = C.gold },
-            UI.Label {
-                text = string.format("累计开果 %d 颗 ｜ 投入 ¥%d ｜ 变现 ¥%d", s.totalOpened, s.totalSpent, s.totalEarned),
-                fontSize = 13.5, fontColor = C.sub, whiteSpace = "normal",
-            },
-            UI.Label {
-                text = string.format("现金净盈亏：%s¥%d", net >= 0 and "+" or "", net),
-                fontSize = 15,
-                fontWeight = "bold",
-                fontColor = net >= 0 and C.green or C.red,
-            },
-            UI.Label {
-                text = string.format("最高单果 ¥%d ｜ 最高精对 ¥%d ｜ 异形 %d 颗",
-                    s.bestSingleValue, s.bestPairValue, s.mutantCount),
-                fontSize = 13.5, fontColor = C.ivory, whiteSpace = "normal",
-            },
-            UI.Divider.Horizontal { color = C.cardBorder, spacing = 2 },
-            muteToggleBtn,
-            UI.Button {
-                text = "领取试玩体验金 (+¥800)",
-                variant = "primary",
-                width = "100%",
-                height = 44,
-                fontSize = 15,
-                onClick = function()
-                    GameState.GrantBailout()
-                    Audio.Play("walnut_coin", 0.9)
-                    UI.Toast.SuccessGlobal("已补充试玩本金 +¥800！", 2.2)
-                    modal:Close()
-                    onChanged()
-                end,
-            },
-            UI.Button {
-                text = "清档重开（恢复 ¥1,200）",
-                variant = "danger",
-                width = "100%",
-                height = 42,
-                fontSize = 14,
-                onClick = function()
-                    GameState.ResetAll()
-                    UI.Toast.InfoGlobal("已重置档案，祝您一刀暴涨！", 2.2)
-                    modal:Close()
-                    onChanged()
-                end,
-            },
-        },
-    })
-
-    OpenWithAnim(modal)
+local function prefs(app)
+    local y=box(app,"设置",526)
+    local p=app.store.data.prefs
+    for i,k in ipairs({"music","sound"}) do
+        local yy=y+103+(i-1)*52
+        text(48,yy,i==1 and "市集配乐" or "游戏音效",17,white,"l","serif")
+        P.fill(281,yy-14,57,28,p[k] and 0x38866A or 0x635548,255,14)
+        P.circle(p[k] and 323 or 296,yy,11,white)
+        P.hit(k,42,yy-24,305,48)
+    end
+    P.rule(y+191,305)
+    line(y+215,app.store.status,soft)
+    line(y+239,"对局只保存在本机，离场最高分同步到云榜",soft,13)
+    btn("save",39,y+263,150,41,"保存游戏",app.store.locked and "dull" or "jade")
+    btn("notes",201,y+263,150,41,"更新公告","dark")
+    if Notes.HasUnread(p) then P.circle(348,y+265,5,0xF2533D) end
+    btn("help",39,y+319,150,41,"玩法说明","ink")
+    btn("restart",201,y+319,150,41,"放弃本局","dark")
+    P.rule(y+386,305)
+    line(y+415,"喜欢游戏的话，麻烦帮忙在 TapTap 平台给一个",soft,13)
+    line(y+438,"客观的评价，这对我很重要，谢谢！",soft,13)
+    line(y+466,"想要入群与其他玩家交流的可以加群",soft,13)
+    line(y+491,"852010189",gold,16)
 end
-
-return Modals
+local function help(app)
+    local y=box(app,"开果门道",548)
+    local tips={
+        {"挑果","本金一千，最多买十二颗。点左右两颗换果。","压手可能是好骨质，也可能只是青皮厚。"},
+        {"下刀","按住果面自由擦皮，拖空白处转动核桃。","左上角看新发现和盈亏，可转手或全剥。"},
+        {"找对","留好单只，进核桃匣或成品摊对尺寸。","同种同棱才好配。边、肚、高越近越值钱。"},
+        {"离场","卖果回款能接着开。入匣的核桃结账时折现。","只比单局身家，所有金额均为游戏内虚拟资金。"},
+    }
+    for i,t in ipairs(tips) do
+        local r=y+99+(i-1)*94
+        text(42,r,t[1],20,gold,"l","serif")
+        text(42,r+29,t[2],14,white,"l",nil,303)
+        text(42,r+52,t[3],14,soft,"l",nil,303)
+    end
+    btn("close",66,y+478,258,46,"去挑一颗","jade")
+end
+function M.draw(app)
+    local m,s=app.modal,app.s
+    if s.stage=="perk" then
+        local y=box(app,"学一手",448,false)
+        line(y+98,"开了 "..s.opened.." 颗，挑一招用到本局收摊",soft)
+        for i,index in ipairs(s.offers) do
+            local yy=y+127+(i-1)*99
+            local t=D.perks[index]
+            P.plaque(37,yy,316,85,i==1 and "jade" or "ink",9)
+            text(55,yy+24,t.name,22,gold,"l","serif")
+            text(55,yy+56,t.desc,15,white,"l",nil,269)
+            P.icon("next",331,yy+40,gold)
+            P.hit("skill"..i,37,yy,316,85,"skill",i)
+        end
+    elseif m=="rank" then rank(app)
+    elseif m=="settings" then prefs(app)
+    elseif m=="help" then help(app)
+    elseif m=="notes" then
+        local y=box(app,"更新公告",378)
+        local note=Notes.Latest()
+        line(y+104,note.date.."    "..note.title,gold,18)
+        for i,str in ipairs(note.items) do text(43,y+114+36*i,"·   "..str,15,white,"l",nil,304) end
+        btn("close",75,y+305,240,45,"知道了","jade")
+    elseif m=="restart" then
+        local y=box(app,"放弃本局？",304)
+        line(y+113,"当前这局的资金和核桃都会清空",red,17)
+        line(y+149,"不会记入排行榜，已结账的纪录保留",soft)
+        btn("close",41,y+217,141,49,"继续玩","ink")
+        btn("reset",201,y+217,146,49,"放弃重开","lacquer")
+    elseif m=="exit" then
+        local y=box(app,"结账离场",418)
+        line(y+105,"本局共开 "..s.opened.." 颗，配成 "..s.pairs.." 对",soft)
+        line(y+145,"现钱 "..P.money(s.cash).."   +   匣中折现 "..P.money(G.total(s)-s.cash),white)
+        text(195,y+205,"¥ "..P.money(G.total(s)),40,gold,nil,"bold",300)
+        line(y+253,"本局盈亏  "..P.signed(G.total(s)-1000),G.total(s)>=1000 and jade or red,18)
+        local paired=false
+        for _,w in ipairs(s.bag) do if G.bestMatch(s,w) then paired=true break end end
+        line(y+295,paired and "匣中还有能配对的单只，先看看？" or "确认后整匣卖出，本局结束",soft)
+        btn("close",39,y+339,139,53,"先不走","dark")
+        btn("confirm",190,y+339,160,53,"全部折现","lacquer")
+    end
+end
+return M
