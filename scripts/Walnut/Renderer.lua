@@ -47,13 +47,14 @@ local function StrokeRGBA(nvg, r, g, b, a)
     end
 end
 
---- 柔和底座木案背景与聚光灯
+--- 柔和底座木案背景与聚光灯（支持单托盘 / 双果对称双托盘）
 ---@param nvg NVGContextWrapper
 ---@param x number
 ---@param y number
 ---@param w number
 ---@param h number
-function Renderer.DrawWoodTableBg(nvg, x, y, w, h)
+---@param dualPad? boolean
+function Renderer.DrawWoodTableBg(nvg, x, y, w, h, dualPad)
     -- 紫檀暗木底色渐变
     nvgBeginPath(nvg)
     nvgRect(nvg, x, y, w, h)
@@ -79,28 +80,36 @@ function Renderer.DrawWoodTableBg(nvg, x, y, w, h)
         nvgStroke(nvg)
     end
 
-    -- 中央文玩软垫绒布圆盘（托盘感）
-    local padR = math.min(w, h) * 0.44
-    local cx, cy = x + w * 0.5, y + h * 0.50
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, cx, cy, padR)
-    local padGrad = nvgRadialGradient(nvg, cx, cy - padR * 0.12, padR * 0.1, padR,
-        nvgRGBA(52, 37, 29, 210), nvgRGBA(28, 19, 14, 180))
-    nvgFillPaint(nvg, padGrad)
-    nvgFill(nvg)
+    local function DrawSinglePad(pcx, pcy, padR)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, pcx, pcy, padR)
+        local padGrad = nvgRadialGradient(nvg, pcx, pcy - padR * 0.12, padR * 0.1, padR,
+            nvgRGBA(52, 37, 29, 210), nvgRGBA(28, 19, 14, 180))
+        nvgFillPaint(nvg, padGrad)
+        nvgFill(nvg)
 
-    -- 鎏金细圈装饰边
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, cx, cy, padR)
-    StrokeRGBA(nvg, 202, 164, 96, 75)
-    nvgStrokeWidth(nvg, 1.2)
-    nvgStroke(nvg)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, pcx, pcy, padR)
+        StrokeRGBA(nvg, 202, 164, 96, 75)
+        nvgStrokeWidth(nvg, 1.2)
+        nvgStroke(nvg)
 
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, cx, cy, padR - 5)
-    StrokeRGBA(nvg, 202, 164, 96, 35)
-    nvgStrokeWidth(nvg, 0.8)
-    nvgStroke(nvg)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, pcx, pcy, padR - 4)
+        StrokeRGBA(nvg, 202, 164, 96, 35)
+        nvgStrokeWidth(nvg, 0.8)
+        nvgStroke(nvg)
+    end
+
+    if dualPad then
+        local padR = math.min(w * 0.21, h * 0.38)
+        local cy = y + h * 0.55
+        DrawSinglePad(x + w * 0.29, cy, padR)
+        DrawSinglePad(x + w * 0.71, cy, padR)
+    else
+        local padR = math.min(w, h) * 0.43
+        DrawSinglePad(x + w * 0.5, y + h * 0.53, padR)
+    end
     nvgRestore(nvg)
 end
 
@@ -944,6 +953,17 @@ function Renderer.DrawCarvingView(nvg, cx, cy, radius, w, cutProgress, cutLines,
         FillRGBA(nvg, 248, 220, 132, 255)
     end
     nvgFill(nvg)
+
+    -- 刻度旁专业文字标注
+    nvgFontFace(nvg, "sans")
+    nvgFontSize(nvg, 10)
+    nvgTextAlign(nvg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+    FillRGBA(nvg, 244, 108, 92, 225)
+    nvgText(nvg, barX + barW + 6, barY + barH * 0.11, "过猛伤壳!", nil)
+    FillRGBA(nvg, 132, 218, 134, 215)
+    nvgText(nvg, barX + barW + 6, barY + barH * 0.50, "稳健切皮", nil)
+    FillRGBA(nvg, 186, 170, 146, 190)
+    nvgText(nvg, barX + barW + 6, barY + barH * 0.90, "轻刀", nil)
 end
 
 -- ============================================================================

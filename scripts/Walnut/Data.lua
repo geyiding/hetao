@@ -726,17 +726,17 @@ function Data.GenerateGreenWalnut(varietyId)
     end
 
     -- 6. 决定青皮厚度（薄皮贴骨 vs 厚皮大傻个陷阱！）
-    local skinThickness = 4.6 + math.random() * 2.2
+    local skinThickness = 4.2 + math.random() * 1.8
     local skinFeelLevel = 2
     local skinFeel = "皮厚适中"
     if math.random() < vdef.thickSkinRate then
-        -- 厚皮小核陷阱！青皮厚达 7.5 ~ 10.5 mm
-        skinThickness = 7.6 + math.random() * 2.8
+        -- 厚皮小核陷阱！单侧青皮厚达 6.5 ~ 8.8 mm（外径比内果多 13~17mm）
+        skinThickness = 6.5 + math.random() * 2.3
         skinFeelLevel = 3
         skinFeel = "厚皮发木（慎防小核）"
-    elseif math.random() < 0.32 then
+    elseif math.random() < 0.34 then
         -- 优质薄皮
-        skinThickness = 2.8 + math.random() * 1.5
+        skinThickness = 2.6 + math.random() * 1.3
         skinFeelLevel = 1
         skinFeel = "薄皮贴骨（出大果）"
     end

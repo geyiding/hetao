@@ -522,10 +522,19 @@ end
 
 function WalnutStageWidget:Render(nvg)
     local x, y, w, h = self:GetAbsoluteRect()
-    Renderer.DrawWoodTableBg(nvg, x, y, w, h)
+    local isDual = false
+    if self.mode == "pair" then
+        isDual = true
+    elseif self.mode == "stall" and #GameState.state.stallPickedIds == 2 then
+        isDual = true
+    elseif self.mode == "bench" and GameState.state.opening and #GameState.state.opening.walnuts == 2
+        and (GameState.state.opening.step == "drying" or GameState.state.opening.step == "summary") then
+        isDual = true
+    end
+    Renderer.DrawWoodTableBg(nvg, x, y, w, h, isDual)
 
     local cx = x + w * 0.5
-    local cy = y + h * 0.54
+    local cy = y + h * 0.55
     local baseR = math.min(w, h) * 0.30
 
     if self.mode == "stall" then
@@ -537,20 +546,24 @@ function WalnutStageWidget:Render(nvg)
             local wa = GameState.FindStallWalnut(picked[1])
             local wb = GameState.FindStallWalnut(picked[2])
             if wa and wb then
-                local rSmall = math.min(w * 0.18, h * 0.28)
-                Renderer.DrawGreenWalnut(nvg, cx - w * 0.21, cy, rSmall, wa, {
+                local rSmall = math.min(w * 0.17, h * 0.28)
+                Renderer.DrawGreenWalnut(nvg, x + w * 0.29, cy, rSmall, wa, {
                     highlight = (s.stallFocusId == wa.id),
                     showClueRings = true,
                     shakeAngle = shakeAng,
                 })
-                Renderer.DrawGreenWalnut(nvg, cx + w * 0.21, cy, rSmall, wb, {
+                Renderer.DrawGreenWalnut(nvg, x + w * 0.71, cy, rSmall, wb, {
                     highlight = (s.stallFocusId == wb.id),
                     showClueRings = true,
                     shakeAngle = -shakeAng,
                 })
-                local diff = math.abs(wa.clues.outerDia - wb.clues.outerDia)
-                local tag = string.format("双果配对挑选中 · 外径差 %.1fmm%s", diff, diff <= 2.0 and "(相近!)" or "(偏大)")
-                DrawCornerTag(nvg, x, y, tag, diff <= 2.0 and 144 or 244, diff <= 2.0 and 226 or 168, diff <= 2.0 and 138 or 86)
+                if wa.clues.inspected.caliper and wb.clues.inspected.caliper then
+                    local diff = math.abs(wa.clues.outerDia - wb.clues.outerDia)
+                    local tag = string.format("双果配对挑选中 · 外径差 %.1fmm%s", diff, diff <= 2.0 and "(理想!)" or "(偏大)")
+                    DrawCornerTag(nvg, x, y, tag, diff <= 2.0 and 144 or 244, diff <= 2.0 and 226 or 168, diff <= 2.0 and 138 or 86)
+                else
+                    DrawCornerTag(nvg, x, y, "双果配对挑选中 · 各点【量皮厚】可测外径差", 224, 198, 138)
+                end
             end
         else
             local focusW = s.stallFocusId and GameState.FindStallWalnut(s.stallFocusId) or s.stallBasket[1]
@@ -594,11 +607,11 @@ function WalnutStageWidget:Render(nvg)
             elseif op.step == "drying" then
                 local p = Clamp(op.dryProgress, 0.0, 1.0)
                 if #op.walnuts == 2 then
-                    local rSmall = math.min(w * 0.17, h * 0.25)
+                    local rSmall = math.min(w * 0.16, h * 0.26)
                     for i, dw in ipairs(op.walnuts) do
-                        local dx = (i == 1) and (-w * 0.20) or (w * 0.20)
+                        local px = (i == 1) and (x + w * 0.29) or (x + w * 0.71)
                         local scaleShrink = 1.0 - p * dw.shrinkRate * 1.5
-                        Renderer.DrawWalnutShell(nvg, cx + dx, cy + 8, rSmall * scaleShrink, dw, self.viewMode, 0)
+                        Renderer.DrawWalnutShell(nvg, px, cy, rSmall * scaleShrink, dw, self.viewMode, 0)
                     end
                 elseif aw then
                     local scaleShrink = 1.0 - p * aw.shrinkRate * 1.5
@@ -611,17 +624,18 @@ function WalnutStageWidget:Render(nvg)
 
             elseif op.step == "summary" then
                 if #op.walnuts == 2 then
-                    local rSmall = math.min(w * 0.18, h * 0.27)
-                    Renderer.DrawWalnutShell(nvg, cx - w * 0.21, cy + 10, rSmall, op.walnuts[1], self.viewMode, 0)
-                    Renderer.DrawWalnutShell(nvg, cx + w * 0.21, cy + 10, rSmall, op.walnuts[2], self.viewMode, 0)
+                    local rSmall = math.min(w * 0.165, h * 0.26)
+                    local px1, px2 = x + w * 0.29, x + w * 0.71
+                    Renderer.DrawWalnutShell(nvg, px1, cy - 2, rSmall, op.walnuts[1], self.viewMode, 0)
+                    Renderer.DrawWalnutShell(nvg, px2, cy - 2, rSmall, op.walnuts[2], self.viewMode, 0)
                     -- 下方标出各自干尺
                     nvgFontFace(nvg, "sans")
                     nvgFontSize(nvg, 11)
                     nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_TOP)
                     FillRGBA(nvg, 240, 224, 186, 235)
-                    nvgText(nvg, cx - w * 0.21, cy + rSmall + 16,
+                    nvgText(nvg, px1, cy + rSmall + 10,
                         string.format("#1 干边%.1fmm ¥%d", op.walnuts[1].dryEdge, op.walnuts[1].estimatedValue), nil)
-                    nvgText(nvg, cx + w * 0.21, cy + rSmall + 16,
+                    nvgText(nvg, px2, cy + rSmall + 10,
                         string.format("#2 干边%.1fmm ¥%d", op.walnuts[2].dryEdge, op.walnuts[2].estimatedValue), nil)
                     local pe = op.pairEval
                     local tag = pe and pe.grade or "阴干完毕"
@@ -640,12 +654,12 @@ function WalnutStageWidget:Render(nvg)
         end
 
     elseif self.mode == "pair" then
-        local rSmall = math.min(w * 0.18, h * 0.30)
+        local rSmall = math.min(w * 0.165, h * 0.29)
         if self.pairA then
-            Renderer.DrawWalnutShell(nvg, cx - w * 0.21, cy + 4, rSmall, self.pairA, self.viewMode, 0)
+            Renderer.DrawWalnutShell(nvg, x + w * 0.29, cy, rSmall, self.pairA, self.viewMode, 0)
         end
         if self.pairB then
-            Renderer.DrawWalnutShell(nvg, cx + w * 0.21, cy + 4, rSmall, self.pairB, self.viewMode, 0)
+            Renderer.DrawWalnutShell(nvg, x + w * 0.71, cy, rSmall, self.pairB, self.viewMode, 0)
         end
         DrawCornerTag(nvg, x, y, "六面精配比对台", 248, 212, 118)
         DrawViewTogglePill(nvg, x, y, w, self.viewMode)

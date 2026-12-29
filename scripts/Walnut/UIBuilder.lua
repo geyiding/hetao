@@ -224,7 +224,7 @@ local function BuildStallView()
     local stallStage = StageWidget.Stage {
         mode = "stall",
         width = "100%",
-        height = 152,
+        height = 176,
     }
 
     -- 2.4 四大真实行家相面按钮
@@ -697,10 +697,11 @@ local function BuildBenchView()
         })
     end
 
+    local stageHeight = (op.step == "carving" or op.step == "brushing") and 268 or 232
     local benchStage = StageWidget.Stage {
         mode = "bench",
         width = "100%",
-        height = 228,
+        height = stageHeight,
         onProgressChange = function(kind, payload)
             if kind == "cut_step" then
                 if activeProgressBar_ then activeProgressBar_:SetValue(payload) end
@@ -785,6 +786,52 @@ local function BuildBenchView()
                 },
             },
         }
+        -- 本次赌果战况卡（尤其当开第 2 颗时，制造赌配对的极致心跳！）
+        local dossierLines = {
+            UI.Label {
+                text = string.format("本次赌果档案 · %s ｜ 已付成本 ¥%d", aw.varietyName, op.totalCost),
+                fontSize = 12,
+                fontWeight = "bold",
+                fontColor = C.gold,
+            },
+        }
+        if op.currentIndex == 2 and op.walnuts[1] then
+            local w1 = op.walnuts[1]
+            table.insert(dossierLines, UI.Label {
+                text = string.format("🔥 第 1 颗已剥出：湿边 %.1fmm · %s · %s（初估 ¥%d）",
+                    w1.wetEdge, w1.pileType, Data.RIB_INFO[w1.ribs].name, w1.estimatedValue),
+                fontSize = 11.5,
+                fontColor = C.green,
+                whiteSpace = "normal",
+            })
+            table.insert(dossierLines, UI.Label {
+                text = string.format("🎯 配对目标：第 2 颗只要无硬伤且湿边落在 %.1f~%.1fmm 之间，就有望凑成【六面精配】身价翻 3 倍！",
+                    w1.wetEdge - 0.5, w1.wetEdge + 0.5),
+                fontSize = 11.5,
+                fontColor = C.ivory,
+                whiteSpace = "normal",
+                lineHeight = 1.4,
+            })
+        else
+            table.insert(dossierLines, UI.Label {
+                text = (#op.walnuts == 2)
+                    and "本轮按对挑了 2 颗同树青皮：先剥第 1 颗定底气，再剥第 2 颗博双胞胎精配！"
+                    or "本轮为单颗补配模式：剥完阴干后可进【百宝阁】和已有孤品凑对！",
+                fontSize = 11.5,
+                fontColor = C.sub,
+                whiteSpace = "normal",
+            })
+        end
+        table.insert(panelChildren, UI.Panel {
+            width = "100%",
+            padding = 10,
+            gap = 4,
+            backgroundColor = C.cardAlt,
+            borderRadius = 9,
+            borderWidth = 1,
+            borderColor = C.border,
+            children = dossierLines,
+        })
 
     elseif op.step == "brushing" and aw then
         activeProgressLabel_ = UI.Label {

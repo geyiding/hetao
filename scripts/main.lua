@@ -29,8 +29,10 @@ function Start()
     local walnutTheme = UI.Theme.ExtendTheme(baseTheme, {
         colors = {
             primary = { 196, 138, 46, 255 },
-            primaryHover = { 216, 158, 62, 255 },
-            primaryPressed = { 166, 114, 34, 255 },
+            primaryHover = { 218, 160, 66, 255 },
+            primaryPressed = { 158, 108, 32, 255 },
+            primaryText = { 244, 202, 106, 255 },
+            primaryGlow = { 240, 192, 92, 255 },
             background = { 21, 15, 12, 255 },
             surface = { 34, 25, 19, 248 },
             surfaceAlt = { 46, 34, 25, 248 },
@@ -38,6 +40,31 @@ function Start()
             textSecondary = { 194, 176, 148, 255 },
             border = { 176, 138, 76, 110 },
             borderFocus = { 238, 196, 102, 220 },
+        },
+        components = {
+            Button = {
+                variantTextColor = {
+                    primary = { 255, 250, 236, 255 },
+                },
+                variantBackgroundGradient = {
+                    primary = { direction = "to-bottom", from = { 216, 160, 64, 255 }, to = { 166, 110, 32, 255 } },
+                },
+                variantHoverBackgroundGradient = {
+                    primary = { direction = "to-bottom", from = { 232, 178, 82, 255 }, to = { 184, 126, 42, 255 } },
+                },
+                variantPressedBackgroundGradient = {
+                    primary = { direction = "to-bottom", from = { 152, 102, 28, 255 }, to = { 152, 102, 28, 255 } },
+                },
+                variantBoxShadow = {
+                    primary = { { x = 0, y = 2, blur = 14, color = { 212, 154, 52, 72 } } },
+                },
+                variantHoverBoxShadow = {
+                    primary = { { x = 0, y = 2, blur = 18, color = { 236, 182, 76, 110 } } },
+                },
+                variantPressedBoxShadow = {
+                    primary = { { x = 0, y = 1, blur = 8, color = { 180, 122, 36, 60 } } },
+                },
+            },
         },
     })
 
