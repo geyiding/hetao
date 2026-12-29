@@ -40,10 +40,10 @@ end
 -- ============================================================================
 
 ---@class WalnutThumbWidget : Widget
----@field walnut Walnut|nil
----@field isGreen boolean
----@field viewMode string
----@field selected boolean
+---@field walnut_ Walnut|nil
+---@field isGreen_ boolean
+---@field viewMode_ string
+---@field selected_ boolean
 local WalnutThumbWidget = UI.Widget:Extend("WalnutThumbWidget")
 
 function WalnutThumbWidget:Init(props)
@@ -52,10 +52,10 @@ function WalnutThumbWidget:Init(props)
     props.height = props.height or 62
     props.pointerEvents = props.pointerEvents or "none"
     UI.Widget.Init(self, props)
-    self.walnut = props.walnut
-    self.isGreen = props.isGreen == true
-    self.viewMode = props.viewMode or "front"
-    self.selected = props.selected == true
+    self.walnut_ = props.walnut
+    self.isGreen_ = props.isGreen == true
+    self.viewMode_ = props.viewMode or "front"
+    self.selected_ = props.selected == true
 end
 
 ---@param w Walnut|nil
@@ -63,26 +63,26 @@ end
 ---@param selected? boolean
 ---@param viewMode? string
 function WalnutThumbWidget:SetWalnut(w, isGreen, selected, viewMode)
-    self.walnut = w
-    if isGreen ~= nil then self.isGreen = isGreen end
-    if selected ~= nil then self.selected = selected end
-    if viewMode ~= nil then self.viewMode = viewMode end
+    self.walnut_ = w
+    if isGreen ~= nil then self.isGreen_ = isGreen end
+    if selected ~= nil then self.selected_ = selected end
+    if viewMode ~= nil then self.viewMode_ = viewMode end
 end
 
 function WalnutThumbWidget:Render(nvg)
-    local w = self.walnut
+    local w = self.walnut_
     if not w then return end
     local x, y, width, height = self:GetAbsoluteRect()
     local cx = x + width * 0.5
     local cy = y + height * 0.5
     local r = math.min(width, height) * 0.42
-    if self.isGreen then
+    if self.isGreen_ then
         Renderer.DrawGreenWalnut(nvg, cx, cy, r, w, {
-            highlight = self.selected,
+            highlight = self.selected_,
             compact = true,
         })
     else
-        Renderer.DrawWalnutShell(nvg, cx, cy, r, w, self.viewMode, 0)
+        Renderer.DrawWalnutShell(nvg, cx, cy, r, w, self.viewMode_, 0)
     end
 end
 
@@ -114,7 +114,7 @@ StageWidget.Thumb = WalnutThumbWidget
 
 ---@class WalnutStageWidget : Widget
 ---@field mode string "stall"|"bench"|"pair"|"patina"
----@field viewMode string "front"|"bottom"
+---@field viewMode_ string "front"|"bottom"
 ---@field patinaYears number
 ---@field singleWalnut Walnut|nil
 ---@field pairA Walnut|nil
@@ -146,7 +146,7 @@ function WalnutStageWidget:Init(props)
     UI.Widget.Init(self, props)
 
     self.mode = props.mode or "bench"
-    self.viewMode = props.viewMode or "front"
+    self.viewMode_ = props.viewMode or "front"
     self.patinaYears = props.patinaYears or 0.0
     self.singleWalnut = props.singleWalnut
     self.pairA = props.pairA
@@ -170,12 +170,12 @@ function WalnutStageWidget:Init(props)
 end
 
 function WalnutStageWidget:ToggleViewMode()
-    self.viewMode = (self.viewMode == "front") and "bottom" or "front"
+    self.viewMode_ = (self.viewMode_ == "front") and "bottom" or "front"
     Audio.Play("walnut_tap", 0.7)
 end
 
 function WalnutStageWidget:SetViewMode(m)
-    self.viewMode = m
+    self.viewMode_ = m
 end
 
 function WalnutStageWidget:TriggerShake()
@@ -749,11 +749,11 @@ function WalnutStageWidget:Render(nvg)
                 DrawCornerTag(nvg, x, y, countStr .. "来回擦拭刷净绿渣！", 255, 224, 112)
 
             elseif op.step == "measured" and aw then
-                Renderer.DrawWalnutShell(nvg, cx, cy + 16, baseR * 0.90, aw, self.viewMode, 0)
+                Renderer.DrawWalnutShell(nvg, cx, cy + 16, baseR * 0.90, aw, self.viewMode_, 0)
                 Renderer.DrawCaliperOverlay(nvg, cx, cy + 16, baseR * 0.90, aw.wetEdge, aw.wetHeight, self.caliperAnim_, false)
                 Renderer.DrawSoundWave(nvg, cx, cy + 16, baseR * 0.90, self.knockTimer_, self.knockQuality_)
                 DrawCornerTag(nvg, x, y, countStr .. "湿果初验 · 点核桃听声", 114, 242, 245)
-                DrawViewTogglePill(nvg, x, y, w, self.viewMode)
+                DrawViewTogglePill(nvg, x, y, w, self.viewMode_)
 
             elseif op.step == "drying" then
                 local p = Clamp(op.dryProgress, 0.0, 1.0)
@@ -762,13 +762,13 @@ function WalnutStageWidget:Render(nvg)
                     for i, dw in ipairs(op.walnuts) do
                         local px = (i == 1) and (x + w * 0.29) or (x + w * 0.71)
                         local scaleShrink = 1.0 - p * dw.shrinkRate * 1.5
-                        Renderer.DrawWalnutShell(nvg, px, cy + 4, rSmall * scaleShrink, dw, self.viewMode, 0)
+                        Renderer.DrawWalnutShell(nvg, px, cy + 4, rSmall * scaleShrink, dw, self.viewMode_, 0)
                     end
                 elseif aw then
                     local scaleShrink = 1.0 - p * aw.shrinkRate * 1.5
                     local curEdge = aw.wetEdge + (aw.dryEdge - aw.wetEdge) * p
                     local curH = aw.wetHeight + (aw.dryHeight - aw.wetHeight) * p
-                    Renderer.DrawWalnutShell(nvg, cx, cy + 16, baseR * 0.88 * scaleShrink, aw, self.viewMode, 0)
+                    Renderer.DrawWalnutShell(nvg, cx, cy + 16, baseR * 0.88 * scaleShrink, aw, self.viewMode_, 0)
                     Renderer.DrawCaliperOverlay(nvg, cx, cy + 16, baseR * 0.88 * scaleShrink, curEdge, curH, 1.0, false)
                 end
                 DrawCornerTag(nvg, x, y, string.format("密封阴干中 · 第 %d / 7 天", op.dryDay), 255, 214, 92)
@@ -777,8 +777,8 @@ function WalnutStageWidget:Render(nvg)
                 if #op.walnuts == 2 then
                     local rSmall = math.min(w * 0.165, h * 0.25)
                     local px1, px2 = x + w * 0.29, x + w * 0.71
-                    Renderer.DrawWalnutShell(nvg, px1, cy - 2, rSmall, op.walnuts[1], self.viewMode, 0)
-                    Renderer.DrawWalnutShell(nvg, px2, cy - 2, rSmall, op.walnuts[2], self.viewMode, 0)
+                    Renderer.DrawWalnutShell(nvg, px1, cy - 2, rSmall, op.walnuts[1], self.viewMode_, 0)
+                    Renderer.DrawWalnutShell(nvg, px2, cy - 2, rSmall, op.walnuts[2], self.viewMode_, 0)
                     nvgFontFace(nvg, "sans")
                     nvgFontSize(nvg, 13.5)
                     nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_TOP)
@@ -794,32 +794,32 @@ function WalnutStageWidget:Render(nvg)
                         (pe and pe.canPair) and 234 or 128,
                         (pe and pe.canPair) and 48 or 98)
                 elseif aw then
-                    Renderer.DrawWalnutShell(nvg, cx, cy + 16, baseR * 0.88, aw, self.viewMode, 0)
+                    Renderer.DrawWalnutShell(nvg, cx, cy + 16, baseR * 0.88, aw, self.viewMode_, 0)
                     Renderer.DrawCaliperOverlay(nvg, cx, cy + 16, baseR * 0.88, aw.dryEdge, aw.dryHeight, self.caliperAnim_, true)
                     Renderer.DrawSoundWave(nvg, cx, cy + 16, baseR * 0.88, self.knockTimer_, self.knockQuality_)
                     DrawCornerTag(nvg, x, y, "终评 · " .. aw.verdictTag, 255, 234, 72)
                 end
-                DrawViewTogglePill(nvg, x, y, w, self.viewMode)
+                DrawViewTogglePill(nvg, x, y, w, self.viewMode_)
             end
         end
 
     elseif self.mode == "pair" then
         local rSmall = math.min(w * 0.165, h * 0.28)
         if self.pairA then
-            Renderer.DrawWalnutShell(nvg, x + w * 0.29, cy + 4, rSmall, self.pairA, self.viewMode, 0)
+            Renderer.DrawWalnutShell(nvg, x + w * 0.29, cy + 4, rSmall, self.pairA, self.viewMode_, 0)
         end
         if self.pairB then
-            Renderer.DrawWalnutShell(nvg, x + w * 0.71, cy + 4, rSmall, self.pairB, self.viewMode, 0)
+            Renderer.DrawWalnutShell(nvg, x + w * 0.71, cy + 4, rSmall, self.pairB, self.viewMode_, 0)
         end
         DrawCornerTag(nvg, x, y, "六面精配比对台", 255, 224, 112)
-        DrawViewTogglePill(nvg, x, y, w, self.viewMode)
+        DrawViewTogglePill(nvg, x, y, w, self.viewMode_)
 
     elseif self.mode == "patina" and self.singleWalnut then
-        Renderer.DrawWalnutShell(nvg, cx, cy + 8, baseR * 0.94, self.singleWalnut, self.viewMode, self.patinaYears)
+        Renderer.DrawWalnutShell(nvg, cx, cy + 8, baseR * 0.94, self.singleWalnut, self.viewMode_, self.patinaYears)
         Renderer.DrawSoundWave(nvg, cx, cy + 8, baseR * 0.94, self.knockTimer_, self.knockQuality_)
         local yrTxt = (self.patinaYears < 0.1) and "新干白茬 (0年)" or string.format("净手盘玩 %.1f 年", self.patinaYears)
         DrawCornerTag(nvg, x, y, yrTxt, 255, 224, 112)
-        DrawViewTogglePill(nvg, x, y, w, self.viewMode)
+        DrawViewTogglePill(nvg, x, y, w, self.viewMode_)
     end
 
     Renderer.DrawParticles(nvg, self.particles_)
