@@ -973,16 +973,16 @@ function Renderer.DrawCarvingView(nvg, cx, cy, radius, w, cutProgress, cutLines,
     end
     nvgFill(nvg)
 
-    -- 刻度旁专业文字标注
+    -- 刻度旁专业文字标注（大字清晰高对比）
     nvgFontFace(nvg, "sans")
-    nvgFontSize(nvg, 10)
+    nvgFontSize(nvg, 13)
     nvgTextAlign(nvg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
-    FillRGBA(nvg, 244, 108, 92, 225)
-    nvgText(nvg, barX + barW + 6, barY + barH * 0.11, "过猛伤壳!", nil)
-    FillRGBA(nvg, 132, 218, 134, 215)
-    nvgText(nvg, barX + barW + 6, barY + barH * 0.50, "稳健切皮", nil)
-    FillRGBA(nvg, 186, 170, 146, 190)
-    nvgText(nvg, barX + barW + 6, barY + barH * 0.90, "轻刀", nil)
+    FillRGBA(nvg, 255, 112, 94, 245)
+    nvgText(nvg, barX + barW + 7, barY + barH * 0.11, "过猛伤壳!", nil)
+    FillRGBA(nvg, 152, 246, 152, 240)
+    nvgText(nvg, barX + barW + 7, barY + barH * 0.50, "稳健切皮", nil)
+    FillRGBA(nvg, 214, 198, 172, 215)
+    nvgText(nvg, barX + barW + 7, barY + barH * 0.90, "轻刀", nil)
 end
 
 -- ============================================================================
@@ -1108,24 +1108,24 @@ function Renderer.DrawCaliperOverlay(nvg, cx, cy, radius, edgeVal, heightVal, an
         nvgStroke(nvg)
     end
 
-    -- 卡尺数显框（显示精确边宽）
+    -- 卡尺数显框（显示精确边宽，清晰大字）
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, cx - 54, railY - 26, 108, 22, 5)
-    FillRGBA(nvg, 20, 26, 22, 235)
+    nvgRoundedRect(nvg, cx - 76, railY - 31, 152, 26, 6)
+    FillRGBA(nvg, 18, 24, 20, 242)
     nvgFill(nvg)
-    StrokeRGBA(nvg, 212, 174, 96, 220)
-    nvgStrokeWidth(nvg, 1.2)
+    StrokeRGBA(nvg, 238, 196, 106, 235)
+    nvgStrokeWidth(nvg, 1.4)
     nvgStroke(nvg)
 
     nvgFontFace(nvg, "sans")
-    nvgFontSize(nvg, 12)
+    nvgFontSize(nvg, 14)
     nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     if isDried then
-        FillRGBA(nvg, 250, 214, 114, 255)
-        nvgText(nvg, cx, railY - 15, string.format("干尺 边%.1f 高%.1f", edgeVal, heightVal), nil)
+        FillRGBA(nvg, 255, 234, 90, 255)
+        nvgText(nvg, cx, railY - 18, string.format("干尺 边%.1f 高%.1f", edgeVal, heightVal), nil)
     else
-        FillRGBA(nvg, 134, 236, 168, 255)
-        nvgText(nvg, cx, railY - 15, string.format("湿尺 边%.1f 高%.1f", edgeVal, heightVal), nil)
+        FillRGBA(nvg, 162, 255, 148, 255)
+        nvgText(nvg, cx, railY - 18, string.format("湿尺 边%.1f 高%.1f", edgeVal, heightVal), nil)
     end
 end
 
@@ -1140,32 +1140,36 @@ function Renderer.DrawSoundWave(nvg, cx, cy, radius, timer, quality)
     if timer <= 0 then return end
     local prog = 1.0 - timer
     local r = radius * (0.8 + prog * 0.95)
-    local alpha = math.floor(timer * 220)
+    local alpha = math.floor(timer * 235)
     nvgBeginPath(nvg)
     nvgCircle(nvg, cx, cy, r)
     if quality >= 4 then
-        StrokeRGBA(nvg, 250, 212, 104, alpha)
+        StrokeRGBA(nvg, 255, 234, 72, alpha)
     elseif quality >= 2 then
-        StrokeRGBA(nvg, 186, 212, 232, alpha)
+        StrokeRGBA(nvg, 114, 242, 245, alpha)
     else
-        StrokeRGBA(nvg, 152, 132, 116, alpha)
+        StrokeRGBA(nvg, 224, 132, 112, alpha)
     end
-    nvgStrokeWidth(nvg, quality >= 4 and 3.0 or 2.0)
+    nvgStrokeWidth(nvg, quality >= 4 and 3.4 or 2.4)
     nvgStroke(nvg)
 
-    -- 拟声词气泡
+    -- 拟声词大号清晰气泡
     nvgFontFace(nvg, "sans")
-    nvgFontSize(nvg, 15)
+    nvgFontSize(nvg, 17)
     nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-    local label = quality >= 4 and "叮咚！(玉石清响·好骨质)" or (quality >= 2 and "嗒嗒 (脆木声·标准)" or "噗噗… (发闷发空·糠籽预警)")
+    local label = quality >= 4 and "叮咚！玉石清响·好骨质" or (quality >= 2 and "嗒嗒 · 脆木标准声" or "噗噗… 发闷空壳预警!")
+    local ty = cy - radius * (1.02 + prog * 0.24)
+    -- 深棕描边阴影保证极高可读性
+    FillRGBA(nvg, 24, 14, 8, alpha)
+    nvgText(nvg, cx + 1.5, ty + 1.5, label, nil)
     if quality >= 4 then
-        FillRGBA(nvg, 255, 224, 120, alpha)
+        FillRGBA(nvg, 255, 237, 0, alpha)
     elseif quality >= 2 then
-        FillRGBA(nvg, 224, 236, 246, alpha)
+        FillRGBA(nvg, 114, 242, 245, alpha)
     else
-        FillRGBA(nvg, 236, 122, 98, alpha)
+        FillRGBA(nvg, 255, 108, 92, alpha)
     end
-    nvgText(nvg, cx, cy - radius * (1.05 + prog * 0.28), label, nil)
+    nvgText(nvg, cx, ty, label, nil)
 end
 
 --- 绘制颗粒特效（绿皮碎屑 / 金色暴涨星芒）

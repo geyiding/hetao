@@ -1,8 +1,8 @@
 -- ============================================================================
 -- scripts/Walnut/StageWidget.lua
--- 自定义 NanoVG 交互画布控件：
+-- 自定义 NanoVG 交互画布控件（常驻不重建 + 清晰大字高对比度标注）：
 --   1. WalnutStageWidget: 果摊相面台 / 控刀切皮 / 硬毛刷净果 / 游标卡尺验果 / 七日阴干 / 双果配对 / 十年盘玩预览
---   2. WalnutThumbWidget: 果摊青皮与百宝阁仓库单果的高精度迷你缩略图控件
+--   2. WalnutThumbWidget: 支持 SetWalnut() 原地刷新的高精度迷你缩略图控件
 -- ============================================================================
 
 local UI = require("urhox-libs/UI")
@@ -36,7 +36,7 @@ local function StrokeRGBA(nvg, r, g, b, a)
 end
 
 -- ============================================================================
--- 1. 迷你核桃缩略图控件 (WalnutThumbWidget)
+-- 1. 迷你核桃缩略图控件 (WalnutThumbWidget) — 支持原地更新，零重建
 -- ============================================================================
 
 ---@class WalnutThumbWidget : Widget
@@ -48,8 +48,8 @@ local WalnutThumbWidget = UI.Widget:Extend("WalnutThumbWidget")
 
 function WalnutThumbWidget:Init(props)
     props = props or {}
-    props.width = props.width or 58
-    props.height = props.height or 58
+    props.width = props.width or 62
+    props.height = props.height or 62
     props.pointerEvents = props.pointerEvents or "none"
     UI.Widget.Init(self, props)
     self.walnut = props.walnut
@@ -58,13 +58,24 @@ function WalnutThumbWidget:Init(props)
     self.selected = props.selected == true
 end
 
+---@param w Walnut|nil
+---@param isGreen? boolean
+---@param selected? boolean
+---@param viewMode? string
+function WalnutThumbWidget:SetWalnut(w, isGreen, selected, viewMode)
+    self.walnut = w
+    if isGreen ~= nil then self.isGreen = isGreen end
+    if selected ~= nil then self.selected = selected end
+    if viewMode ~= nil then self.viewMode = viewMode end
+end
+
 function WalnutThumbWidget:Render(nvg)
     local w = self.walnut
     if not w then return end
     local x, y, width, height = self:GetAbsoluteRect()
     local cx = x + width * 0.5
     local cy = y + height * 0.5
-    local r = math.min(width, height) * 0.40
+    local r = math.min(width, height) * 0.42
     if self.isGreen then
         Renderer.DrawGreenWalnut(nvg, cx, cy, r, w, {
             highlight = self.selected,
@@ -128,7 +139,7 @@ local WalnutStageWidget = UI.Widget:Extend("WalnutStageWidget")
 function WalnutStageWidget:Init(props)
     props = props or {}
     props.width = props.width or "100%"
-    props.height = props.height or 230
+    props.height = props.height or 250
     props.borderRadius = props.borderRadius or 12
     props.overflow = "hidden"
     props.pointerEvents = "auto"
@@ -163,6 +174,10 @@ function WalnutStageWidget:ToggleViewMode()
     Audio.Play("walnut_tap", 0.7)
 end
 
+function WalnutStageWidget:SetViewMode(m)
+    self.viewMode = m
+end
+
 function WalnutStageWidget:TriggerShake()
     self.shakeTimer_ = 0.55
 end
@@ -177,6 +192,15 @@ function WalnutStageWidget:ResetCaliperAnim()
     self.caliperAnim_ = 0.0
 end
 
+function WalnutStageWidget:ClearEffects()
+    self.cutLines_ = {}
+    self.particles_ = {}
+    self.depthRisk_ = 0.0
+    self.brushX_ = nil
+    self.brushY_ = nil
+    self.dragging_ = false
+end
+
 ---@param cx number
 ---@param cy number
 ---@param count integer
@@ -184,26 +208,26 @@ end
 function WalnutStageWidget:SpawnBurst(cx, cy, count, kind)
     for _ = 1, count do
         local ang = math.random() * math.pi * 2.0
-        local spd = 45 + math.random() * 115
-        local r, g, b = 128, 184, 72
-        local size = 2.5 + math.random() * 3.0
+        local spd = 48 + math.random() * 125
+        local r, g, b = 136, 198, 78
+        local size = 3.0 + math.random() * 3.2
         if kind == "residue" then
-            r, g, b = 82, 108, 48
-            size = 2.0 + math.random() * 2.2
+            r, g, b = 88, 118, 52
+            size = 2.4 + math.random() * 2.4
         elseif kind == "gold" then
-            r, g, b = 255, 214, 96
-            spd = 60 + math.random() * 140
-            size = 2.8 + math.random() * 3.5
+            r, g, b = 255, 234, 48
+            spd = 70 + math.random() * 150
+            size = 3.2 + math.random() * 3.8
         elseif kind == "scar" then
-            r, g, b = 246, 98, 72
-            size = 2.8 + math.random() * 2.5
+            r, g, b = 255, 92, 72
+            size = 3.2 + math.random() * 2.8
         end
-        local life = 0.35 + math.random() * 0.38
+        local life = 0.36 + math.random() * 0.40
         table.insert(self.particles_, {
             x = cx + (math.random() - 0.5) * 18,
             y = cy + (math.random() - 0.5) * 18,
             vx = math.cos(ang) * spd,
-            vy = math.sin(ang) * spd - 25,
+            vy = math.sin(ang) * spd - 28,
             size = size,
             r = r, g = g, b = b,
             life = life,
@@ -212,12 +236,12 @@ function WalnutStageWidget:SpawnBurst(cx, cy, count, kind)
     end
 end
 
---- 快捷“稳健下刀”按钮可调用的方法（保证手残党/桌面鼠标也能爽玩）
+--- 快捷“稳健下一刀”
 function WalnutStageWidget:PerformSafeCutStep()
     local op = GameState.state.opening
     if not op or op.step ~= "carving" then return end
     local x, y, w, h = self:GetAbsoluteRect()
-    local cx, cy = x + w * 0.5, y + h * 0.52
+    local cx, cy = x + w * 0.5, y + h * 0.53
     local rad = math.min(w, h) * 0.30
     local ang = math.random() * math.pi
     local dx = math.cos(ang) * rad * 0.85
@@ -230,7 +254,7 @@ function WalnutStageWidget:PerformSafeCutStep()
         danger = false,
     })
     self.depthRisk_ = 0.45
-    self:SpawnBurst(cx, cy, 12, "peel")
+    self:SpawnBurst(cx, cy, 14, "peel")
     Audio.Play("walnut_cut", 0.9)
 
     op.cutProgress = Clamp(op.cutProgress + 0.27, 0.0, 1.0)
@@ -242,13 +266,13 @@ function WalnutStageWidget:PerformSafeCutStep()
     end
 end
 
---- 快捷“用力快刷”按钮可调用的方法
+--- 快捷“毛刷快刷”
 function WalnutStageWidget:PerformQuickBrushStep()
     local op = GameState.state.opening
     if not op or op.step ~= "brushing" then return end
     local x, y, w, h = self:GetAbsoluteRect()
-    local cx, cy = x + w * 0.5, y + h * 0.52
-    self:SpawnBurst(cx, cy, 10, "residue")
+    local cx, cy = x + w * 0.5, y + h * 0.53
+    self:SpawnBurst(cx, cy, 12, "residue")
     Audio.Play("walnut_brush", 0.85)
 
     op.brushProgress = Clamp(op.brushProgress + 0.35, 0.0, 1.0)
@@ -258,7 +282,7 @@ function WalnutStageWidget:PerformQuickBrushStep()
         Audio.Play("walnut_caliper", 0.85)
         local activeW = GameState.GetActiveWalnut()
         if activeW and (activeW.ribs >= 3 or (not Data.HasFatalDefect(activeW) and activeW.estimatedValue >= activeW.buyPrice * 2.5)) then
-            self:SpawnBurst(cx, cy, 24, "gold")
+            self:SpawnBurst(cx, cy, 28, "gold")
             Audio.Play("walnut_jackpot", 0.9)
         elseif activeW and Data.HasFatalDefect(activeW) then
             Audio.Play("walnut_bust", 0.85)
@@ -275,8 +299,8 @@ function WalnutStageWidget:OnPointerDown(event)
     self.lastY_ = event.y
 
     local x, y, w, h = self:GetAbsoluteRect()
-    -- 右上角“切底视/正视”小热区判定（约 96x28）
-    if self.mode ~= "stall" and event.x >= x + w - 104 and event.y <= y + 34 then
+    -- 右上角「切底视/切正视」大触控热区 (126x40)
+    if self.mode ~= "stall" and event.x >= x + w - 130 and event.y <= y + 44 then
         local op = GameState.state.opening
         if self.mode ~= "bench" or (op and (op.step == "measured" or op.step == "summary" or op.step == "drying")) then
             self:ToggleViewMode()
@@ -287,7 +311,7 @@ function WalnutStageWidget:OnPointerDown(event)
 
     if self.mode == "stall" then
         self:TriggerShake()
-        Audio.Play("walnut_tap", 0.7)
+        Audio.Play("walnut_knock_mid", 0.65)
         return
     end
 
@@ -318,7 +342,7 @@ function WalnutStageWidget:OnPointerMove(event)
     if dist < 2.0 then return end
 
     local x, y, w, h = self:GetAbsoluteRect()
-    local cx, cy = x + w * 0.5, y + h * 0.52
+    local cx, cy = x + w * 0.5, y + h * 0.53
     local rad = math.min(w, h) * 0.34
     local distToCenter = math.sqrt((event.x - cx) * (event.x - cx) + (event.y - cy) * (event.y - cy))
 
@@ -328,8 +352,7 @@ function WalnutStageWidget:OnPointerMove(event)
         local aw = op.walnuts[op.currentIndex]
         if not aw then return end
 
-        if op.step == "carving" and distToCenter <= rad * 1.25 then
-            -- 根据单帧滑动速度计算下刀深度风险（划太猛太快会进红区伤壳！）
+        if op.step == "carving" and distToCenter <= rad * 1.30 then
             local speedRisk = Clamp(dist / 36.0, 0.0, 1.0)
             self.depthRisk_ = Clamp(self.depthRisk_ * 0.55 + speedRisk * 0.65, 0.0, 1.0)
             local danger = self.depthRisk_ >= 0.86
@@ -342,9 +365,8 @@ function WalnutStageWidget:OnPointerMove(event)
             })
 
             if danger then
-                -- 下刀过猛有概率真正划伤核桃壳！
                 if math.random() < 0.22 and Data.ApplyKnifeDamage(aw) then
-                    self:SpawnBurst(event.x, event.y, 14, "scar")
+                    self:SpawnBurst(event.x, event.y, 16, "scar")
                     Audio.Play("walnut_scar", 0.95)
                     if self.onProgressChange then self.onProgressChange("knife_scar") end
                 end
@@ -356,7 +378,7 @@ function WalnutStageWidget:OnPointerMove(event)
                 end
             end
 
-            op.cutProgress = Clamp(op.cutProgress + dist / 340.0, 0.0, 1.0)
+            op.cutProgress = Clamp(op.cutProgress + dist / 330.0, 0.0, 1.0)
             if op.cutProgress >= 1.0 then
                 self.dragging_ = false
                 GameState.CompleteCarvingCurrent()
@@ -365,7 +387,7 @@ function WalnutStageWidget:OnPointerMove(event)
                 if self.onProgressChange then self.onProgressChange("cut_step", op.cutProgress) end
             end
 
-        elseif op.step == "brushing" and distToCenter <= rad * 1.25 then
+        elseif op.step == "brushing" and distToCenter <= rad * 1.30 then
             self.brushX_ = event.x
             self.brushY_ = event.y
             self:SpawnBurst(event.x, event.y, 2, "residue")
@@ -374,7 +396,7 @@ function WalnutStageWidget:OnPointerMove(event)
                 self.brushSfxCooldown_ = 0.12
             end
 
-            op.brushProgress = Clamp(op.brushProgress + dist / 390.0, 0.0, 1.0)
+            op.brushProgress = Clamp(op.brushProgress + dist / 360.0, 0.0, 1.0)
             if op.brushProgress >= 1.0 then
                 self.dragging_ = false
                 self.brushX_ = nil
@@ -383,7 +405,7 @@ function WalnutStageWidget:OnPointerMove(event)
                 self:ResetCaliperAnim()
                 Audio.Play("walnut_caliper", 0.85)
                 if aw.ribs >= 3 or (not Data.HasFatalDefect(aw) and aw.estimatedValue >= aw.buyPrice * 2.5) then
-                    self:SpawnBurst(cx, cy, 26, "gold")
+                    self:SpawnBurst(cx, cy, 28, "gold")
                     Audio.Play("walnut_jackpot", 0.9)
                 elseif Data.HasFatalDefect(aw) then
                     Audio.Play("walnut_bust", 0.85)
@@ -428,7 +450,6 @@ function WalnutStageWidget:Update(dt)
         self.depthRisk_ = math.max(0.0, self.depthRisk_ - dt * 1.8)
     end
 
-    -- 游标卡尺夹紧动画
     if self.caliperAnim_ < 1.0 then
         self.caliperAnim_ = math.min(1.0, self.caliperAnim_ + dt * 2.8)
     end
@@ -442,6 +463,9 @@ function WalnutStageWidget:Update(dt)
             if newDay ~= op.dryDay then
                 op.dryDay = newDay
                 Audio.Play("walnut_caliper", 0.35, 0.9 + newDay * 0.04)
+                if self.onProgressChange then
+                    self.onProgressChange("dry_tick", newDay)
+                end
             end
             if op.dryProgress >= 1.0 then
                 local anyCracked = GameState.FinalizeDryingSession()
@@ -450,7 +474,7 @@ function WalnutStageWidget:Update(dt)
                     Audio.Play("walnut_crack", 0.95)
                 elseif op.pairEval and op.pairEval.canPair and op.pairEval.multiplier >= 2.0 then
                     local x, y, w, h = self:GetAbsoluteRect()
-                    self:SpawnBurst(x + w * 0.5, y + h * 0.5, 30, "gold")
+                    self:SpawnBurst(x + w * 0.5, y + h * 0.5, 32, "gold")
                     Audio.Play("walnut_jackpot", 0.95)
                 else
                     Audio.Play("walnut_caliper", 0.8)
@@ -462,7 +486,6 @@ function WalnutStageWidget:Update(dt)
         end
     end
 
-    -- 更新刀光与颗粒
     for i = #self.cutLines_, 1, -1 do
         local ln = self.cutLines_[i]
         ln.life = ln.life - dt * 2.4
@@ -482,42 +505,165 @@ function WalnutStageWidget:Update(dt)
     end
 end
 
---- 右上角绘制视角切换小徽章（正面主视 / 底部棱数与菊花底）
+--- 右上角绘制视角切换大药丸（正面主视 / 底部棱数与菊花底）
 local function DrawViewTogglePill(nvg, x, y, w, viewMode)
-    local pw, ph = 92, 24
-    local px, py = x + w - pw - 8, y + 8
+    local pw, ph = 114, 30
+    local px, py = x + w - pw - 10, y + 10
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, px, py, pw, ph, 12)
-    FillRGBA(nvg, 34, 24, 18, 215)
+    nvgRoundedRect(nvg, px, py, pw, ph, 15)
+    FillRGBA(nvg, 42, 29, 20, 232)
     nvgFill(nvg)
-    StrokeRGBA(nvg, 212, 174, 98, 170)
-    nvgStrokeWidth(nvg, 1.1)
+    StrokeRGBA(nvg, 240, 198, 108, 210)
+    nvgStrokeWidth(nvg, 1.4)
     nvgStroke(nvg)
 
     nvgFontFace(nvg, "sans")
-    nvgFontSize(nvg, 11)
+    nvgFontSize(nvg, 13.5)
     nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-    FillRGBA(nvg, 245, 224, 168, 255)
+    FillRGBA(nvg, 255, 234, 168, 255)
     local txt = (viewMode == "front") and "切底视(棱/底)" or "切正视(桩/纹)"
     nvgText(nvg, px + pw * 0.5, py + ph * 0.5, txt, nil)
 end
 
---- 左上角绘制角标文字
+--- 左上角绘制高对比大号角标
 local function DrawCornerTag(nvg, x, y, text, r, g, b)
     nvgFontFace(nvg, "sans")
-    nvgFontSize(nvg, 11.5)
+    nvgFontSize(nvg, 13.5)
     nvgTextAlign(nvg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
     local _, bounds = nvgTextBounds(nvg, 0, 0, text)
-    local tw = (bounds and (bounds[3] - bounds[1]) or 90) + 16
+    local tw = (bounds and (bounds[3] - bounds[1]) or 100) + 20
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, x + 8, y + 8, tw, 24, 6)
-    FillRGBA(nvg, 22, 16, 12, 210)
+    nvgRoundedRect(nvg, x + 10, y + 10, tw, 28, 7)
+    FillRGBA(nvg, 22, 15, 11, 228)
     nvgFill(nvg)
-    StrokeRGBA(nvg, r, g, b, 180)
-    nvgStrokeWidth(nvg, 1.0)
+    StrokeRGBA(nvg, r, g, b, 205)
+    nvgStrokeWidth(nvg, 1.2)
     nvgStroke(nvg)
     FillRGBA(nvg, r, g, b, 255)
-    nvgText(nvg, x + 16, y + 20, text, nil)
+    nvgText(nvg, x + 20, y + 24, text, nil)
+end
+
+--- 在案台底部居中绘制简洁醒目的相面胶囊条（彻底替代密密麻麻的小字多行报告！）
+local function DrawCluePillRow(nvg, x, y, w, h, focusW)
+    if not focusW then return end
+    local cl = focusW.clues
+    ---@type { text: string, r: integer, g: integer, b: integer }[]
+    local pills = {}
+
+    if cl.inspected.color then
+        if cl.skinColorRisk >= 2 then
+            table.insert(pills, { text = "⚠淤斑防阴皮", r = 255, g = 98, b = 86 })
+        elseif cl.skinColorRisk == 1 then
+            table.insert(pills, { text = "嫩黄防黄尖", r = 255, g = 212, b = 96 })
+        else
+            table.insert(pills, { text = "青白鲜亮", r = 162, g = 255, b = 148 })
+        end
+    end
+    if cl.inspected.caliper then
+        local t = string.format("外%.1fmm·%s", cl.outerDia,
+            cl.skinFeelLevel == 1 and "薄皮" or (cl.skinFeelLevel == 3 and "厚皮!" or "皮中"))
+        if cl.skinFeelLevel == 1 then
+            table.insert(pills, { text = t, r = 162, g = 255, b = 148 })
+        elseif cl.skinFeelLevel == 3 then
+            table.insert(pills, { text = t, r = 255, g = 196, b = 72 })
+        else
+            table.insert(pills, { text = t, r = 244, g = 232, b = 204 })
+        end
+    end
+    if cl.inspected.shape then
+        if cl.bulgeHint == 2 then
+            table.insert(pills, { text = "★三向鼓棱!", r = 255, g = 237, b = 0 })
+        elseif cl.bulgeHint == 3 then
+            table.insert(pills, { text = "★多棱鼓包!", r = 239, g = 121, b = 255 })
+        elseif cl.bulgeHint == 4 then
+            table.insert(pills, { text = "★双联连体!", r = 255, g = 88, b = 76 })
+        elseif cl.bulgeHint == 5 then
+            table.insert(pills, { text = "⚠蒂偏嘴歪", r = 255, g = 98, b = 86 })
+        elseif cl.bulgeHint == 1 then
+            table.insert(pills, { text = "偏长恐高桩", r = 196, g = 186, b = 168 })
+        else
+            table.insert(pills, { text = "矮胖平底", r = 114, g = 242, b = 245 })
+        end
+    end
+    if cl.inspected.weight then
+        local bad = (cl.shakeSound ~= "实心无响" and cl.shakeSound ~= "实心瓷实、毫无晃感")
+        local txt = bad and string.format("⚠%.0fg发空!", cl.weightGrams)
+            or string.format("%.0fg%s", cl.weightGrams, cl.weightTag == "沉甸压手（骨质极佳）" and "压手" or "实心")
+        table.insert(pills, {
+            text = txt,
+            r = bad and 255 or 162,
+            g = bad and 98 or 255,
+            b = bad and 86 or 148,
+        })
+    end
+
+    if #pills == 0 then
+        nvgFontFace(nvg, "sans")
+        nvgFontSize(nvg, 13.5)
+        nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_BOTTOM)
+        FillRGBA(nvg, 218, 198, 162, 225)
+        nvgText(nvg, x + w * 0.5, y + h - 10, "点下方 4 个相面工具查青皮真伪，或直接点核桃听声", nil)
+        return
+    end
+
+    -- 排成一行或两行居中胶囊，超大清晰字号 13pt！
+    nvgFontFace(nvg, "sans")
+    nvgFontSize(nvg, 13)
+    nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+    local gap = 6
+    local pillH = 26
+    local widths = {}
+    local totalW = 0
+    for i, p in ipairs(pills) do
+        local _, b = nvgTextBounds(nvg, 0, 0, p.text)
+        local pw = (b and (b[3] - b[1]) or 70) + 16
+        widths[i] = pw
+        totalW = totalW + pw + (i > 1 and gap or 0)
+    end
+
+    local startX = x + (w - totalW) * 0.5
+    local py = y + h - pillH - 8
+    -- 如果 4 个总宽超过画布宽，拆成 2+2 两行
+    if totalW > w - 16 and #pills >= 3 then
+        local half = math.ceil(#pills / 2)
+        for row = 1, 2 do
+            local i0 = (row == 1) and 1 or (half + 1)
+            local i1 = (row == 1) and half or #pills
+            local rw = 0
+            for i = i0, i1 do rw = rw + widths[i] + (i > i0 and gap or 0) end
+            local cx = x + (w - rw) * 0.5
+            local ry = (row == 1) and (y + h - pillH * 2 - 13) or (y + h - pillH - 7)
+            for i = i0, i1 do
+                local p = pills[i]
+                local pw = widths[i]
+                nvgBeginPath(nvg)
+                nvgRoundedRect(nvg, cx, ry, pw, pillH, 6)
+                FillRGBA(nvg, 24, 17, 13, 232)
+                nvgFill(nvg)
+                StrokeRGBA(nvg, p.r, p.g, p.b, 200)
+                nvgStrokeWidth(nvg, 1.2)
+                nvgStroke(nvg)
+                FillRGBA(nvg, p.r, p.g, p.b, 255)
+                nvgText(nvg, cx + pw * 0.5, ry + pillH * 0.5, p.text, nil)
+                cx = cx + pw + gap
+            end
+        end
+    else
+        local cx = startX
+        for i, p in ipairs(pills) do
+            local pw = widths[i]
+            nvgBeginPath(nvg)
+            nvgRoundedRect(nvg, cx, py, pw, pillH, 6)
+            FillRGBA(nvg, 24, 17, 13, 232)
+            nvgFill(nvg)
+            StrokeRGBA(nvg, p.r, p.g, p.b, 200)
+            nvgStrokeWidth(nvg, 1.2)
+            nvgStroke(nvg)
+            FillRGBA(nvg, p.r, p.g, p.b, 255)
+            nvgText(nvg, cx + pw * 0.5, py + pillH * 0.5, p.text, nil)
+            cx = cx + pw + gap
+        end
+    end
 end
 
 function WalnutStageWidget:Render(nvg)
@@ -534,74 +680,79 @@ function WalnutStageWidget:Render(nvg)
     Renderer.DrawWoodTableBg(nvg, x, y, w, h, isDual)
 
     local cx = x + w * 0.5
-    local cy = y + h * 0.55
-    local baseR = math.min(w, h) * 0.30
+    local cy = y + h * (self.mode == "stall" and 0.45 or 0.54)
+    local baseR = math.min(w, h) * (self.mode == "stall" and 0.27 or 0.30)
 
     if self.mode == "stall" then
         local s = GameState.state
         local picked = s.stallPickedIds
         local shakeAng = (self.shakeTimer_ > 0) and (math.sin(self.shakeTimer_ * 42.0) * 0.16 * self.shakeTimer_) or 0.0
+        local focusW = (s.stallFocusId and GameState.FindStallWalnut(s.stallFocusId)) or s.stallBasket[1]
 
         if #picked == 2 then
             local wa = GameState.FindStallWalnut(picked[1])
             local wb = GameState.FindStallWalnut(picked[2])
             if wa and wb then
-                local rSmall = math.min(w * 0.17, h * 0.28)
-                Renderer.DrawGreenWalnut(nvg, x + w * 0.29, cy, rSmall, wa, {
+                local rSmall = math.min(w * 0.17, h * 0.25)
+                Renderer.DrawGreenWalnut(nvg, x + w * 0.29, cy + 8, rSmall, wa, {
                     highlight = (s.stallFocusId == wa.id),
                     showClueRings = true,
                     shakeAngle = shakeAng,
                 })
-                Renderer.DrawGreenWalnut(nvg, x + w * 0.71, cy, rSmall, wb, {
+                Renderer.DrawGreenWalnut(nvg, x + w * 0.71, cy + 8, rSmall, wb, {
                     highlight = (s.stallFocusId == wb.id),
                     showClueRings = true,
                     shakeAngle = -shakeAng,
                 })
                 if wa.clues.inspected.caliper and wb.clues.inspected.caliper then
                     local diff = math.abs(wa.clues.outerDia - wb.clues.outerDia)
-                    local tag = string.format("双果配对挑选中 · 外径差 %.1fmm%s", diff, diff <= 2.0 and "(理想!)" or "(偏大)")
-                    DrawCornerTag(nvg, x, y, tag, diff <= 2.0 and 144 or 244, diff <= 2.0 and 226 or 168, diff <= 2.0 and 138 or 86)
+                    local tag = string.format("已选2颗 · 外径差 %.1fmm%s", diff, diff <= 2.0 and " ✓相近" or " (偏大)")
+                    DrawCornerTag(nvg, x, y, tag, diff <= 2.0 and 162 or 255, diff <= 2.0 and 255 or 196, diff <= 2.0 and 148 or 82)
                 else
-                    DrawCornerTag(nvg, x, y, "双果配对挑选中 · 各点【量皮厚】可测外径差", 224, 198, 138)
+                    DrawCornerTag(nvg, x, y, "已选2颗赌配对 · 点【量尺】测外径差", 255, 224, 128)
                 end
             end
-        else
-            local focusW = s.stallFocusId and GameState.FindStallWalnut(s.stallFocusId) or s.stallBasket[1]
-            if focusW then
-                Renderer.DrawGreenWalnut(nvg, cx, cy, baseR, focusW, {
-                    highlight = true,
-                    showClueRings = true,
-                    shakeAngle = shakeAng,
-                })
-                DrawCornerTag(nvg, x, y, "相面台 · 点青皮可摇晃听声", 218, 198, 148)
+        elseif focusW then
+            Renderer.DrawGreenWalnut(nvg, cx, cy + 4, baseR, focusW, {
+                highlight = true,
+                showClueRings = true,
+                shakeAngle = shakeAng,
+            })
+            local idx = 1
+            for i, bw in ipairs(s.stallBasket) do
+                if bw.id == focusW.id then idx = i break end
             end
+            DrawCornerTag(nvg, x, y, string.format("相面中：#%d号青皮", idx), 255, 224, 134)
         end
+
+        -- 底部大字清晰相面胶囊（取代 5 行密密麻麻的小字！）
+        DrawCluePillRow(nvg, x, y, w, h, focusW)
 
     elseif self.mode == "bench" then
         local op = GameState.state.opening
         if not op then
             nvgFontFace(nvg, "sans")
-            nvgFontSize(nvg, 14)
+            nvgFontSize(nvg, 16)
             nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-            FillRGBA(nvg, 206, 188, 158, 200)
-            nvgText(nvg, cx, cy, "案台空置 · 请先去【核农果摊】挑青皮落刀", nil)
+            FillRGBA(nvg, 224, 206, 174, 220)
+            nvgText(nvg, cx, cy, "案台空置 · 请去【果摊】挑青皮落刀", nil)
         else
             local aw = op.walnuts[op.currentIndex]
             local countStr = (#op.walnuts == 2) and string.format("第%d/2颗 · ", op.currentIndex) or "单补 · "
 
             if op.step == "carving" and aw then
-                Renderer.DrawCarvingView(nvg, cx, cy, baseR * 1.05, aw, op.cutProgress, self.cutLines_, self.depthRisk_)
-                DrawCornerTag(nvg, x, y, countStr .. "手指稳健划动切青皮（右侧防过猛伤壳）", 158, 232, 142)
+                Renderer.DrawCarvingView(nvg, cx - 22, cy, baseR * 1.02, aw, op.cutProgress, self.cutLines_, self.depthRisk_)
+                DrawCornerTag(nvg, x, y, countStr .. "手指稳健划动剥青皮", 162, 255, 148)
 
             elseif op.step == "brushing" and aw then
                 Renderer.DrawBrushingView(nvg, cx, cy, baseR * 1.02, aw, op.brushProgress, self.brushX_, self.brushY_)
-                DrawCornerTag(nvg, x, y, countStr .. "来回擦拭刷掉绿渣，揭晓纹路与瑕疵！", 242, 214, 128)
+                DrawCornerTag(nvg, x, y, countStr .. "来回擦拭刷净绿渣！", 255, 224, 112)
 
             elseif op.step == "measured" and aw then
-                Renderer.DrawWalnutShell(nvg, cx, cy + 12, baseR * 0.92, aw, self.viewMode, 0)
-                Renderer.DrawCaliperOverlay(nvg, cx, cy + 12, baseR * 0.92, aw.wetEdge, aw.wetHeight, self.caliperAnim_, false)
-                Renderer.DrawSoundWave(nvg, cx, cy + 12, baseR * 0.92, self.knockTimer_, self.knockQuality_)
-                DrawCornerTag(nvg, x, y, countStr .. "湿果初验 · 点核桃轻敲听骨质", 136, 224, 178)
+                Renderer.DrawWalnutShell(nvg, cx, cy + 16, baseR * 0.90, aw, self.viewMode, 0)
+                Renderer.DrawCaliperOverlay(nvg, cx, cy + 16, baseR * 0.90, aw.wetEdge, aw.wetHeight, self.caliperAnim_, false)
+                Renderer.DrawSoundWave(nvg, cx, cy + 16, baseR * 0.90, self.knockTimer_, self.knockQuality_)
+                DrawCornerTag(nvg, x, y, countStr .. "湿果初验 · 点核桃听声", 114, 242, 245)
                 DrawViewTogglePill(nvg, x, y, w, self.viewMode)
 
             elseif op.step == "drying" then
@@ -611,75 +762,72 @@ function WalnutStageWidget:Render(nvg)
                     for i, dw in ipairs(op.walnuts) do
                         local px = (i == 1) and (x + w * 0.29) or (x + w * 0.71)
                         local scaleShrink = 1.0 - p * dw.shrinkRate * 1.5
-                        Renderer.DrawWalnutShell(nvg, px, cy, rSmall * scaleShrink, dw, self.viewMode, 0)
+                        Renderer.DrawWalnutShell(nvg, px, cy + 4, rSmall * scaleShrink, dw, self.viewMode, 0)
                     end
                 elseif aw then
                     local scaleShrink = 1.0 - p * aw.shrinkRate * 1.5
                     local curEdge = aw.wetEdge + (aw.dryEdge - aw.wetEdge) * p
                     local curH = aw.wetHeight + (aw.dryHeight - aw.wetHeight) * p
-                    Renderer.DrawWalnutShell(nvg, cx, cy + 12, baseR * 0.90 * scaleShrink, aw, self.viewMode, 0)
-                    Renderer.DrawCaliperOverlay(nvg, cx, cy + 12, baseR * 0.90 * scaleShrink, curEdge, curH, 1.0, false)
+                    Renderer.DrawWalnutShell(nvg, cx, cy + 16, baseR * 0.88 * scaleShrink, aw, self.viewMode, 0)
+                    Renderer.DrawCaliperOverlay(nvg, cx, cy + 16, baseR * 0.88 * scaleShrink, curEdge, curH, 1.0, false)
                 end
-                DrawCornerTag(nvg, x, y, string.format("密封袋阴干中 · 第 %d / 7 天（缩尺掉称考验…）", op.dryDay), 248, 206, 108)
+                DrawCornerTag(nvg, x, y, string.format("密封阴干中 · 第 %d / 7 天", op.dryDay), 255, 214, 92)
 
             elseif op.step == "summary" then
                 if #op.walnuts == 2 then
-                    local rSmall = math.min(w * 0.165, h * 0.26)
+                    local rSmall = math.min(w * 0.165, h * 0.25)
                     local px1, px2 = x + w * 0.29, x + w * 0.71
                     Renderer.DrawWalnutShell(nvg, px1, cy - 2, rSmall, op.walnuts[1], self.viewMode, 0)
                     Renderer.DrawWalnutShell(nvg, px2, cy - 2, rSmall, op.walnuts[2], self.viewMode, 0)
-                    -- 下方标出各自干尺
                     nvgFontFace(nvg, "sans")
-                    nvgFontSize(nvg, 11)
+                    nvgFontSize(nvg, 13.5)
                     nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_TOP)
-                    FillRGBA(nvg, 240, 224, 186, 235)
+                    FillRGBA(nvg, 255, 236, 186, 250)
                     nvgText(nvg, px1, cy + rSmall + 10,
-                        string.format("#1 干边%.1fmm ¥%d", op.walnuts[1].dryEdge, op.walnuts[1].estimatedValue), nil)
+                        string.format("#1 %.1fmm ¥%d", op.walnuts[1].dryEdge, op.walnuts[1].estimatedValue), nil)
                     nvgText(nvg, px2, cy + rSmall + 10,
-                        string.format("#2 干边%.1fmm ¥%d", op.walnuts[2].dryEdge, op.walnuts[2].estimatedValue), nil)
+                        string.format("#2 %.1fmm ¥%d", op.walnuts[2].dryEdge, op.walnuts[2].estimatedValue), nil)
                     local pe = op.pairEval
                     local tag = pe and pe.grade or "阴干完毕"
                     DrawCornerTag(nvg, x, y, tag,
-                        (pe and pe.canPair) and 252 or 236,
-                        (pe and pe.canPair) and 212 or 126,
-                        (pe and pe.canPair) and 104 or 98)
+                        (pe and pe.canPair) and 255 or 255,
+                        (pe and pe.canPair) and 234 or 128,
+                        (pe and pe.canPair) and 48 or 98)
                 elseif aw then
-                    Renderer.DrawWalnutShell(nvg, cx, cy + 12, baseR * 0.90, aw, self.viewMode, 0)
-                    Renderer.DrawCaliperOverlay(nvg, cx, cy + 12, baseR * 0.90, aw.dryEdge, aw.dryHeight, self.caliperAnim_, true)
-                    Renderer.DrawSoundWave(nvg, cx, cy + 12, baseR * 0.90, self.knockTimer_, self.knockQuality_)
-                    DrawCornerTag(nvg, x, y, "干果终评 · " .. aw.verdictTag, 250, 212, 106)
+                    Renderer.DrawWalnutShell(nvg, cx, cy + 16, baseR * 0.88, aw, self.viewMode, 0)
+                    Renderer.DrawCaliperOverlay(nvg, cx, cy + 16, baseR * 0.88, aw.dryEdge, aw.dryHeight, self.caliperAnim_, true)
+                    Renderer.DrawSoundWave(nvg, cx, cy + 16, baseR * 0.88, self.knockTimer_, self.knockQuality_)
+                    DrawCornerTag(nvg, x, y, "终评 · " .. aw.verdictTag, 255, 234, 72)
                 end
                 DrawViewTogglePill(nvg, x, y, w, self.viewMode)
             end
         end
 
     elseif self.mode == "pair" then
-        local rSmall = math.min(w * 0.165, h * 0.29)
+        local rSmall = math.min(w * 0.165, h * 0.28)
         if self.pairA then
-            Renderer.DrawWalnutShell(nvg, x + w * 0.29, cy, rSmall, self.pairA, self.viewMode, 0)
+            Renderer.DrawWalnutShell(nvg, x + w * 0.29, cy + 4, rSmall, self.pairA, self.viewMode, 0)
         end
         if self.pairB then
-            Renderer.DrawWalnutShell(nvg, x + w * 0.71, cy, rSmall, self.pairB, self.viewMode, 0)
+            Renderer.DrawWalnutShell(nvg, x + w * 0.71, cy + 4, rSmall, self.pairB, self.viewMode, 0)
         end
-        DrawCornerTag(nvg, x, y, "六面精配比对台", 248, 212, 118)
+        DrawCornerTag(nvg, x, y, "六面精配比对台", 255, 224, 112)
         DrawViewTogglePill(nvg, x, y, w, self.viewMode)
 
     elseif self.mode == "patina" and self.singleWalnut then
-        Renderer.DrawWalnutShell(nvg, cx, cy + 6, baseR * 0.96, self.singleWalnut, self.viewMode, self.patinaYears)
-        Renderer.DrawSoundWave(nvg, cx, cy + 6, baseR * 0.96, self.knockTimer_, self.knockQuality_)
-        local yrTxt = (self.patinaYears < 0.1) and "刚阴干白茬（0年）" or string.format("净手盘玩 %.1f 年包浆模拟", self.patinaYears)
-        DrawCornerTag(nvg, x, y, yrTxt, 250, 206, 116)
+        Renderer.DrawWalnutShell(nvg, cx, cy + 8, baseR * 0.94, self.singleWalnut, self.viewMode, self.patinaYears)
+        Renderer.DrawSoundWave(nvg, cx, cy + 8, baseR * 0.94, self.knockTimer_, self.knockQuality_)
+        local yrTxt = (self.patinaYears < 0.1) and "新干白茬 (0年)" or string.format("净手盘玩 %.1f 年", self.patinaYears)
+        DrawCornerTag(nvg, x, y, yrTxt, 255, 224, 112)
         DrawViewTogglePill(nvg, x, y, w, self.viewMode)
     end
 
-    -- 粒子特效
     Renderer.DrawParticles(nvg, self.particles_)
 
-    -- 案台精致金边外框
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x + 0.5, y + 0.5, w - 1, h - 1, 12)
-    StrokeRGBA(nvg, 198, 158, 86, 125)
-    nvgStrokeWidth(nvg, 1.2)
+    StrokeRGBA(nvg, 212, 172, 96, 155)
+    nvgStrokeWidth(nvg, 1.4)
     nvgStroke(nvg)
 end
 
