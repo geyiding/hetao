@@ -25,7 +25,7 @@ function Start()
     print("=== Starting " .. CONFIG.Title .. " ===")
 
     -- 1. 初始化定制中式紫檀鎏金 UI 主题 + 移动端响应式缩放
-    local baseTheme = UI.Theme.GetRegisteredTheme("game-dark")
+    local baseTheme = UI.Theme.GetRegisteredTheme("game-dark") --[[@as table]]
     local walnutTheme = UI.Theme.ExtendTheme(baseTheme, {
         colors = {
             primary = { 196, 138, 46, 255 },

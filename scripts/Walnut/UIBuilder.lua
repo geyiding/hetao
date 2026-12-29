@@ -272,6 +272,12 @@ local function BuildStallView()
     }
 
     -- 2.5 相面结果报告卡
+    local focusIdx = 1
+    for i, bw in ipairs(s.stallBasket) do
+        if focusW and bw.id == focusW.id then focusIdx = i break end
+    end
+    local focusPicked = focusW and IsPickedInStall(focusW.id) or false
+
     local clueLines = {}
     if focusW then
         local cl = focusW.clues
@@ -294,6 +300,52 @@ local function BuildStallView()
             or C.ivory
 
         clueLines = {
+            UI.Row {
+                width = "100%",
+                justifyContent = "space-between",
+                alignItems = "center",
+                marginBottom = 2,
+                children = {
+                    UI.Label {
+                        text = string.format("正在相面：#%d号青皮", focusIdx),
+                        fontSize = 12,
+                        fontWeight = "bold",
+                        fontColor = C.gold,
+                    },
+                    UI.Row {
+                        gap = 6,
+                        children = {
+                            UI.Button {
+                                text = "全相面",
+                                variant = "secondary",
+                                height = 24,
+                                fontSize = 10.5,
+                                paddingHorizontal = 8,
+                                onClick = function()
+                                    focusW.clues.inspected.color = true
+                                    focusW.clues.inspected.caliper = true
+                                    focusW.clues.inspected.shape = true
+                                    focusW.clues.inspected.weight = true
+                                    Audio.Play("walnut_caliper", 0.75)
+                                    UIBuilder.Refresh()
+                                end,
+                            },
+                            UI.Button {
+                                text = focusPicked and "✓已选(取消)" or "+选入落刀",
+                                variant = focusPicked and "secondary" or "primary",
+                                height = 24,
+                                fontSize = 10.5,
+                                paddingHorizontal = 8,
+                                onClick = function()
+                                    Audio.Play("walnut_tap", 0.8)
+                                    GameState.TogglePickStallWalnut(focusW.id)
+                                    UIBuilder.Refresh()
+                                end,
+                            },
+                        },
+                    },
+                },
+            },
             UI.Label { text = c1, fontSize = 11.5, fontColor = cl.inspected.color and colColor or C.muted, whiteSpace = "normal" },
             UI.Label { text = c2, fontSize = 11.5, fontColor = cl.inspected.caliper and calColor or C.muted, whiteSpace = "normal" },
             UI.Label { text = c3, fontSize = 11.5, fontColor = cl.inspected.shape and shpColor or C.muted, whiteSpace = "normal" },
@@ -443,30 +495,11 @@ local function BuildStallView()
                             stallStage,
                             inspectBar,
                             cluePanel,
-                            UI.Row {
-                                width = "100%",
-                                justifyContent = "space-between",
-                                alignItems = "center",
-                                children = {
-                                    UI.Label { text = "同树青皮果篮（点选1颗单补，或2颗凑双胞胎）", fontSize = 11.5, fontColor = C.gold },
-                                    UI.Button {
-                                        text = "一键全相面",
-                                        variant = "secondary",
-                                        height = 24,
-                                        fontSize = 10.5,
-                                        paddingHorizontal = 8,
-                                        onClick = function()
-                                            if focusW then
-                                                focusW.clues.inspected.color = true
-                                                focusW.clues.inspected.caliper = true
-                                                focusW.clues.inspected.shape = true
-                                                focusW.clues.inspected.weight = true
-                                                Audio.Play("walnut_caliper", 0.75)
-                                                UIBuilder.Refresh()
-                                            end
-                                        end,
-                                    },
-                                },
+                            UI.Label {
+                                text = "同树青皮果篮（轻点相面 · 再点勾选，选1颗单补或2颗赌配对）",
+                                fontSize = 11,
+                                fontColor = C.gold,
+                                whiteSpace = "normal",
                             },
                             basketGrid,
                         },
