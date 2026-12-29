@@ -224,7 +224,7 @@ local function BuildShortTagLine(w)
 end
 
 ---@param w Walnut
----@return integer[]
+---@return number[]
 local function GetWalnutQualityColor(w)
     if Data.HasFatalDefect(w) then return C.q6Mythic end
     if w.ribs >= 5 then return C.q6Mythic end
