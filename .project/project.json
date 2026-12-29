@@ -1,0 +1,26 @@
+{
+  "$schema": "../schemas/project.schema.json",
+  "project_id": "m_orsi",
+  "author": {
+    "id": "1534563900"
+  },
+  "entry": "main.lua",
+  "version": "1.0.0",
+  "taptap_publish": {
+    "title": "青皮开核录",
+    "description": "专业文玩核桃赌青皮模拟器：相面挑青皮、控刀剥皮、刷果验瑕、七日阴干缩尺、六面精配与十年盘玩包浆预览。",
+    "category": "simulation",
+    "screen_orientation": "portrait",
+    "collection_type": "simulation",
+    "trial_note": "",
+    "app_platforms": "1,2",
+    "app_id": 1232988,
+    "developer_id": 393565,
+    "miniapp_id": "tapmcraqxwgwslmddx"
+  },
+  "assets": {
+    "icon": "",
+    "screenshots": [],
+    "promotional_image": ""
+  }
+}
