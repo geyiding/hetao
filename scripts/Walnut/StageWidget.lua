@@ -117,6 +117,8 @@ function Stage.init()
     Stage.actors[1].core:SetSurfaceTexture("rub_depth",Stage.texture)
     Stage.actors[1].skin:SetSurfaceTexture("rub_depth",Stage.texture)
     Stage.thumbs={}
+    Stage.slotCards={}
+    Stage.slotTex={}
     Stage.light=-1
 end
 function Stage.resize(x,y,w,h,logicalH)
@@ -177,7 +179,7 @@ end
 local function shell(mat,f,idx)
     mat:SetSurfaceTexture("shell_relief",Stage.relief)
     uniform(mat,"u_fruit",1,f.tone,f.defect,f.seed*.001)
-    uniform(mat,"u_ripe",0,0,0,f.ripe or 0)
+    uniform(mat,"u_ripe",Care.style(f)-1,0,0,f.ripe or 0)
     uniform(mat,"u_shape",Shape.codes(f))
     local b=Compare.bounds(f)
     uniform(mat,"u_min",b[1],b[3],b[5],idx-1)
@@ -200,6 +202,7 @@ end
 local function finish(mat,w,look,motion)
     local water,top,low=Care.material(w,look)
     uniform(mat,"u_care",water,top,low,motion or 0)
+    uniform(mat,"u_ripe",Care.style(w)-1,0,0,w.ripe or 0)
 end
 local piles={.91,.84,1.02,.96,.94,1.02}
 local function pileOf(f)
@@ -317,13 +320,60 @@ local function preview(id,w,green,x,y,r)
     item.root.position=Vector3((x-195)*.01,(Stage.h*.5-y)*.01,-1)
     item.root.rotation=Quaternion(-22,id%2==0 and -18 or 18,0)
 end
+local SLOT_BGS={
+    sealed="image/slot_bg/sealed_20261230072314.png",
+    common="image/slot_bg/common_20261230072258.png",
+    fine="image/slot_bg/fine_20261230072300.png",
+    rare="image/slot_bg/rare_20261230072255.png",
+    epic="image/slot_bg/epic_20261230072257.png",
+    legendary="image/slot_bg/legendary_20261230072257.png",
+}
+local function slotTier(entry)
+    if entry.sealed then return "sealed" end
+    local v=(entry.fruit and entry.fruit.value) or 0
+    if v>=6000 then return "legendary" end
+    if v>=2000 then return "epic" end
+    if v>=600 then return "rare" end
+    if v>=200 then return "fine" end
+    return "common"
+end
+local function slotCard(j,entry,selected)
+    local card=Stage.slotCards[j]
+    if not entry then
+        if card then card.node.enabled=false end
+        return
+    end
+    if not card then
+        local mat=material("Shaders/BLGL/SlotCard.shader")
+        local n=mesh(Stage.scene,"Models/Backdrop.mdl",mat)
+        card={node=n,mat=mat,tier=nil}
+        Stage.slotCards[j]=card
+    end
+    card.node.enabled=true
+    local tier=slotTier(entry)
+    if card.tier~=tier then
+        local tex=Stage.slotTex[tier]
+        if not tex then
+            tex=cache:GetResource("Texture2D",SLOT_BGS[tier])
+            Stage.slotTex[tier]=tex
+        end
+        if tex then
+            card.mat:SetSurfaceTexture("card_tex",tex)
+            card.tier=tier
+        end
+    end
+    local sz=entry.size or entry.height or 84
+    local cx,cy=entry.x+sz*.5,entry.y+sz*.5
+    card.node.position=Vector3((cx-195)*.01,(Stage.h*.5-cy)*.01,.5)
+    card.node.scale=Vector3(sz*.01,sz*.01,1)
+    uniform(card.mat,"u_card",selected and 1 or 0,(entry.fruit and entry.fruit.b) and 1 or 0,0,0)
+end
 local function drawSlots(drawers)
-    local now=drawers and os.time()
-    if drawers==Stage.drawers and now==Stage.thumbTime then return end
-    Stage.thumbTime=now
     Stage.drawers=drawers
     for j=1,9 do
         local entry=drawers and drawers.slots[j]
+        local selected=(entry~=nil and drawers.selected==entry)
+        slotCard(j,entry,selected)
         local w=entry and entry.fruit
         local cx,cy,sz=0,0,84
         if entry then
@@ -332,10 +382,11 @@ local function drawSlots(drawers)
         end
         local pair=w and w.b
         local offX=pair and sz*.145 or 0
-        local offY=pair and sz*.090 or 0
-        local rad=pair and sz*.205 or sz*.282
-        preview(j*2-1,w and (w.a or w),entry and entry.sealed,cx-offX,cy-offY,rad)
-        preview(j*2,pair,false,cx+offX,cy+offY,sz*.205)
+        local offY=pair and sz*.085 or 0
+        local yShift=(entry and not entry.sealed) and -5 or 0
+        local rad=pair and sz*.195 or sz*.268
+        preview(j*2-1,w and (w.a or w),entry and entry.sealed,cx-offX,cy+yShift-offY,rad)
+        preview(j*2,pair,false,cx+offX,cy+yShift+offY,sz*.195)
     end
 end
 function Stage.show(spec)

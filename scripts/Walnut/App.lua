@@ -149,7 +149,7 @@ function App:act(k,i)
         return
     end
     if k=="care" then
-        Bench.enter(self)
+        Bench.enter(self,"detail")
         self:pose()
         Audio.play("pick")
         return
@@ -172,7 +172,8 @@ function App:act(k,i)
     elseif k=="rescue" then
         if G.rescue(s) then changed=true self:message("周转金已补至 150 金币") cue="cash" end
     elseif k=="catalog" and s.business then
-        self.catalogPage=1 self.filter="all" self.catalogSel=1 self.catalogFruit=nil self.modal="catalog"
+        local keepFruit=(self.page=="bag" and s.bag[self.index]) or nil
+        self.catalogPage=1 self.filter="all" self.catalogSel=1 self.catalogFruit=keepFruit self.modal="catalog"
     elseif k=="filter" then
         self.filter=i self.catalogPage=1 self.catalogSel=1 self.catalogFruit=nil
     elseif k=="selectCatalog" and self.modal=="catalog" then
@@ -191,8 +192,10 @@ function App:act(k,i)
         end
     elseif k=="catalogCare" and self.modal=="catalog" and s.bag[i] then
         if s.bag[i].reserved then self:message("正在核对配对卡，请稍后再试") return end
+        local targetFruit=s.bag[i]
         self:go("bag",i)
-        Bench.enter(self)
+        self.catalogFruit=targetFruit
+        Bench.enter(self,"catalog")
         self:pose()
         Audio.play("pick")
         return

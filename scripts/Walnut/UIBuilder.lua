@@ -61,8 +61,10 @@ local function top(app)
         if app.page=="market" or app.page=="shop" then
             button("greens",14,52,80,37,"青皮摊",app.page=="market" and "jade" or "dark","market",nil,15)
             button("shop",98,52,80,37,"成品摊",app.page=="shop" and "gold" or "dark","shop",nil,15)
+        elseif s.business then
+            button("backCatalog",14,51,92,37,"‹ 回仓库","dark","catalog",nil,15)
         else
-            text(17,69,s.business and "我的仓库" or "本局藏品",22,gold,"l","brush",151,255,true)
+            text(17,69,"本局藏品",22,gold,"l","brush",151,255,true)
         end
         local owned=s.business and app.page=="bag" and s.bag[app.index]
         if s.business and app.spec.pair and not app.overlay then

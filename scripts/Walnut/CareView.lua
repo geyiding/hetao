@@ -3,112 +3,136 @@ local D=require("Walnut/Data")
 local P=require("Walnut/Renderer")
 local text,btn=P.text,P.button
 local gold,white,soft,jade=P.gold,P.white,P.soft,P.jade
-local colors={0xCA7C30,0xE3BC80,0xC66328,0xB63716,0x86170F}
+
 local lessons={
-    {"新剥有水光","刚刷净的壳面还带水分，收在阴凉处慢慢干。"},
-    {"白茬见底色","水光退去，壳色偏浅黄。用干刷清理深沟。"},
-    {"凸棱先走色","手掌先碰到凸棱，沟底还浅，就该换刷子了。"},
-    {"挂瓷是抛光","反复盘刷让棱面渐亮，转到光下最容易看清。"},
-    {"日久成包浆","盘久了渐红发亮，深浅各异，无需额外涂油。"},
+    {"新剥有水光","刚刷净的壳面还带水分，阴干后露出浅黄底色。"},
+    {"白茬见底色","水光褪去露出白茬，滑动核桃即可轻松盘玩上色。"},
+    {"渐入走色期","油脂与微氧化让核桃慢慢变润变暖，过程肉眼可见。"},
+    {"挂瓷渐玉化","壳面泛出温润瓷光，按住右上角可随时对比最初白茬。"},
+    {"玉化大包浆","通透圆润、光华内敛，可任选 4 种文玩走色风格。"},
 }
-local function lineOfTime(stage,y,lesson)
+
+local function lineOfTime(stage,y,lesson,beads)
     for i,name in ipairs(C.stages) do
         local x=47+74*(i-1)
         local active=i==stage
         if i>1 then P.line(x-56,y,x-18,y,gold,1,i<=stage and 217 or 55) end
         if active then
-            P.glow(x,y,26,0xEA9940,91)
-            P.circle(x,y,15,gold,245,1.55)
+            P.glow(x,y,26,beads[i],95)
+            P.circle(x,y,15,gold,245,1.6)
         end
         local r=active and 11 or 8
-        P.circle(x,y+1,r+1,0x3B190A)
-        P.circle(x,y,r,colors[i])
+        P.circle(x,y+1,r+1,0x2C1509)
+        P.circle(x,y,r,beads[i])
         P.circle(x,y,r,0xFDD28B,175,.75)
         P.circle(x-r*.3,y-r*.36,r*.44,0xFFF1C4,63)
         P.circle(x-r*.35,y-r*.45,r*.16,white,204)
-        if lesson==i then P.line(x-18,y+45,x+18,y+45,jade,1.5) end
-        P.hit("careStep"..i,x-34,y-18,68,61,"careStep",i)
-        text(x,y+31,name,active and 17 or 14,active and gold or soft,nil,active and "bold" or "sans")
+        if lesson==i then P.line(x-18,y+44,x+18,y+44,jade,1.5) end
+        P.hit("careStep"..i,x-34,y-18,68,60,"careStep",i)
+        text(x,y+30,name,active and 16.5 or 13.5,active and gold or soft,nil,active and "bold" or "sans")
     end
 end
-local function meter(x,y,label,score,color)
-    local pct=math.floor((score or 0)/10)
-    text(x,y,label,15,white,"l","bold",88)
-    text(x+153,y,pct.."%",15,color,"r","bold",56)
-    P.fill(x,y+16,153,5,0x624336,185,3)
-    if pct>0 then P.fill(x,y+16,math.max(4,153*pct/100),5,color,241,3) end
-end
-local function tip(b)
-    local w=b.w
+
+local function tip(b,st)
     if b.lesson then return table.unpack(lessons[b.lesson]) end
-    if b.compare then return "白茬对照","松开回到当前皮色" end
+    if b.compare then return "白茬对照","松开即可回到当前包浆色" end
     if b.stage==1 then
-        if b.airy then return "阴干中","水光慢慢褪去，露出浅黄的底色" end
-        return "新核先阴干","入库后自动阴干，离线也计时"
+        if b.airy then return "阴干退水","水光慢慢褪去，露出浅黄底色" end
+        return "先阴干再盘","点下方「快进阴干」，立即体验渐变包浆"
     end
-    if b.stage==5 then return "枣红透亮","拖动赏玩，按住右上角对照最初的白茬" end
-    if (w.furrow or 0)<C.BASE then return "干刷打底","在核桃上来回刷，沟纹刷到 10% 再上手" end
-    if (b.tool=="brush" and (w.furrow or 0) or w.ridge or 0)>=C.limit(w,b.tool) then
-        if b.tool=="brush" then return "该换手盘了","沟里已经刷匀，换净手盘亮凸棱" end
-        return "该刷沟了","棱面走色更快，换鬃刷赶一赶沟底"
+    if b.stage==5 then
+        return st.finish.." · 满包浆","拖动旋转赏玩，或切换下方色系看不同玉化效果"
     end
-    if b.tool=="brush" then return "鬃刷入沟","在核桃上来回刷，拖动空白处转到背面" end
-    return "净手揉盘","在核桃上打圈揉转，凸棱会先红起来"
+    if b.autoRub then
+        return "舒缓慢盘中","正在慢慢走色挂瓷，也可直接划动核桃加速"
+    end
+    if b.stage==2 then return "划动开始盘玩","单指在核桃上来回揉搓，或点「自动慢盘」看它渐变" end
+    if b.stage==3 then return "正在走色变润","继续揉搓或开启自动慢盘，色泽正逐渐沉淀" end
+    return "挂瓷渐玉化","瓷光已现！再盘片刻便成温润大包浆"
 end
+
 return function(app)
     local b,h=app.bench,app.h
     local w=b.w
-    local y=h*.49
+    local st=C.styleInfo(w)
+    local y=h*.475
     local bottom=h-145
     local compact=h<786
-    local top=y+(compact and 51 or 72)
-    local space=bottom-top
-    P.fade(0,0,390,128,0x0F0804,217,0)
-    P.hit("careFruit",0,0,390,y+37)
-    btn("careBack",13,16,87,39,"回藏品","dark",nil,nil,15)
-    text(195,36,"盘玩台",32,gold,nil,"brush",140,255,true)
-    btn("original",285,16,92,39,b.compare and "松开还原" or "按住对照",b.compare and "gold" or "ink",nil,nil,15)
-    text(195,83,D.title(w),23,white,nil,"serif",206,255,true)
+    local top=y+(compact and 44 or 56)
+
+    P.fade(0,0,390,124,0x0F0804,217,0)
+    P.hit("careFruit",0,0,390,y+32)
+    local backLabel=b.returnTo=="catalog" and "回仓库" or (b.item.b and "回对子" or "回鉴赏")
+    btn("careBack",13,16,86,38,backLabel,"dark",nil,nil,15)
+    text(195,35,"盘玩台",31,gold,nil,"brush",140,255,true)
+    btn("original",285,16,92,38,b.compare and "松开还原" or "对照白茬",b.compare and "gold" or "ink",nil,nil,14.5)
+    text(195,80,D.title(w),22,white,nil,"serif",206,255,true)
     if b.item.b then
         for i,name in ipairs({"甲","乙"}) do
-            btn("side"..i,i==1 and 37 or 300,68,53,37,name,b.side==i and "gold" or "dark","side",i,17)
+            btn("side"..i,i==1 and 34 or 303,65,53,36,name,b.side==i and "gold" or "dark","side",i,16)
         end
     end
     if b.cursor then
         local x,t=b.cursor.x,b.cursor.y
-        if b.tool=="brush" then P.scrub(x,t,b.age)
-        else P.circle(x,t,17,gold,148,1.3) P.glow(x,t,23,0xFFD186,85) end
+        P.circle(x,t,18,gold,160,1.4)
+        P.glow(x,t,26,st.swatch,95)
     end
-    P.fade(0,y+28,390,54,0x170D08,0,235)
-    P.fill(0,y+82,390,h-y-82,0x170D08,235)
-    lineOfTime(b.compare and 2 or b.stage,top,b.lesson)
-    local title,hint=tip(b)
-    local headline=top+space*.39
-    text(195,headline,title,compact and 24 or 28,gold,nil,"brush",332,255,true)
-    text(195,headline+(compact and 24 or 31),hint,compact and 14 or 15,white,nil,"sans",354)
-    local meterY=bottom-(compact and 45 or 55)
+
+    P.fade(0,y+18,390,52,0x170D08,0,238)
+    P.fill(0,y+70,390,h-y-70,0x170D08,238)
+    lineOfTime(b.compare and 2 or b.stage,top,b.lesson,st.beads)
+
+    local title,hint=tip(b,st)
+    local headY=top+(compact and 66 or 76)
+    text(195,headY,title,compact and 23 or 26,gold,nil,"brush",344,255,true)
+    text(195,headY+(compact and 23 or 27),hint,compact and 13 or 14,white,nil,"sans",356)
+
+    -- 4 Wenwan patina finish selector (live switches shader palette!).
+    local styleY=headY+(compact and 44 or 52)
+    local swW=84
+    local swGap=8
+    local sx0=math.floor((390-(swW*4+swGap*3))*.5)
+    for i,item in ipairs(C.styles) do
+        local x=sx0+(i-1)*(swW+swGap)
+        local active=(C.style(w)==i)
+        P.fill(x,styleY,swW,32,active and 0x3D2512 or 0x1E140D,240,7)
+        P.polygon({x+5,styleY,x+swW-5,styleY,x+swW,styleY+5,x+swW,styleY+27,x+swW-5,styleY+32,x+5,styleY+32,x,styleY+27,x,styleY+5},
+            active and gold or 0x7A5E42,235,active and 1.7 or 1.0)
+        P.circle(x+14,styleY+16,6,item.swatch)
+        P.circle(x+14,styleY+16,6,0xFFE6B0,170,.7)
+        text(x+50,styleY+16,item.name,12.5,active and 0xFFF2C2 or soft,nil,"bold",56)
+        P.hit("patinaStyle"..i,x,styleY,swW,32,"patinaStyle",i)
+    end
+
+    -- Single clean unified progress bar (no more confusing dual-bar stalls!).
+    local meterY=bottom-(compact and 36 or 42)
     if b.stage==1 then
         local remaining=math.max(0,(w.airUntil or 0)-os.time())
         local pct=1-C.wet(w)
-        if b.airy then pct=1-b.airy*math.max(0,1-(b.age-b.start)/2.4) end
+        if b.airy then pct=1-b.airy*math.max(0,1-(b.age-b.start)/2.0) end
         local eta=string.format("%02d:%02d",math.floor(remaining/60),remaining%60)
-        text(195,meterY,b.airy and "时光流转" or "还需  "..eta,17,jade,nil,"bold",300)
-        P.fill(42,meterY+19,306,5,0x644733,210,3)
-        P.fill(42,meterY+19,math.max(3,pct*306),5,jade,247,3)
-        btn("dryFast",18,bottom,354,54,b.airy and "正在阴干" or "快进阴干",b.airy and "dull" or "jade")
+        text(24,meterY,"阴干进度",14,white,"l","bold",120)
+        text(366,meterY,b.airy and "时光流转中..." or "剩余 "..eta,14,jade,"r","bold",160)
+        P.fill(24,meterY+15,342,6,0x583E2E,210,3)
+        P.fill(24,meterY+15,math.max(4,pct*342),6,jade,247,3)
+        btn("dryFast",16,bottom,358,54,b.airy and "正在阴干..." or "快进阴干 · 开始盘玩",b.airy and "dull" or "jade")
     else
-        meter(27,meterY,"棱面",w.ridge,gold)
-        meter(209,meterY,"沟纹",w.furrow,jade)
+        local pct=C.progress(w)
+        text(24,meterY,"包浆养成进度 · "..st.name,14,white,"l","bold",220)
+        text(366,meterY,pct.."%",15,gold,"r","bold",80)
+        P.fill(24,meterY+15,342,6,0x583E2E,210,3)
+        if pct>0 then P.fill(24,meterY+15,math.max(5,342*pct/100),6,st.swatch,247,3) end
         if b.stage==5 then
             if b.item.b and C.stage(b.side==1 and b.item.b or b.item.a)<5 then
-                btn("careOther",18,bottom,354,54,"接着盘另一颗","jade","side",3-b.side)
-            else btn("putAway",18,bottom,354,54,"收回仓库","jade","bag") end
+                btn("careOther",16,bottom,358,54,"接着盘另一颗（"..(b.side==1 and "乙" or "甲").."）","jade","side",3-b.side)
+            else
+                btn("putAway",16,bottom,358,54,"大功告成 · 收回仓库","jade")
+            end
         else
-            local canHand=(w.furrow or 0)>=C.BASE
-            btn("careBrush",16,bottom,174,54,"鬃刷清沟",b.tool=="brush" and "jade" or "dark")
-            btn("careHand",200,bottom,174,54,"净手盘玩",not canHand and "dull" or b.tool=="hand" and "lacquer" or "dark")
+            btn("autoRub",16,bottom,358,54,b.autoRub and "暂停自动慢盘（可随时手揉）" or "自动慢盘 · 观赏渐变包浆",b.autoRub and "gold" or "jade")
         end
     end
+
     if app.toastTime>0 then
         P.plaque(25,y-48,340,40,"ink")
         text(195,y-28,app.toast,15,white,nil,"bold",318)

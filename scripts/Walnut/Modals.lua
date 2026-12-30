@@ -162,33 +162,42 @@ local function catalog(app)
             local w,x,t,sz=slot.fruit,slot.x,slot.y,slot.size
             local selected=(layout.selected==slot)
             local right,bot=x+sz,t+sz
-            local col=selected and gold or (slot.sealed and jade or 0xA88454)
-            -- Clean square frame: full 3D walnut centered inside with minimal corner badge.
-            P.fill(x,t,sz,sz,selected and 0x2F1D0E or 0x160D08,selected and 86 or 52,8)
+            local val=(not slot.sealed and w.value) or 0
+            local tierCol=slot.sealed and jade
+                or val>=6000 and 0xFF7B59
+                or val>=2000 and gold
+                or val>=600 and 0xC98BFF
+                or val>=200 and 0x67B8E8
+                or 0xA88A64
+            -- Opaque brocade card sits behind the 3D walnut in 3D space; draw crisp frame only.
             if selected then
-                P.glow(x+sz*.5,t+sz*.5,sz*.56,gold,44)
-                P.polygon({x+7,t,right-7,t,right,t+7,right,bot-7,right-7,bot,x+7,bot,x,bot-7,x,t+7},gold,248,2.4)
-                P.polygon({x+9,t+3,right-9,t+3,right-3,t+9,right-3,bot-9,right-9,bot-3,x+9,bot-3,x+3,bot-9,x+3,t+9},0xFFE8A8,145,1.0)
+                P.polygon({x,t,right,t,right,bot,x,bot},0xFFE9A0,255,2.6)
+                P.polygon({x+3,t+3,right-3,t+3,right-3,bot-3,x+3,bot-3},gold,180,1.0)
             else
-                P.polygon({x+7,t,right-7,t,right,t+7,right,bot-7,right-7,bot,x+7,bot,x,bot-7,x,t+7},col,165,1.2)
+                P.polygon({x,t,right,t,right,bot,x,bot},tierCol,205,1.3)
             end
             -- Subtle corner badges that never obscure the walnut body.
             if slot.sealed then
-                P.fill(right-38,t+4,34,17,0x104A3B,230,4)
+                P.fill(right-38,t+4,34,17,0x0D3D30,238,4)
                 text(right-21,t+12.5,"未开",10.5,jade,nil,"bold",32)
             elseif w.b then
                 local pct=D.pairPct(w)
                 local bCol=pct>=95.5 and 0x8F530B or 0x134B3C
                 local tCol=pct>=95.5 and 0xFFE9A3 or jade
-                P.fill(right-46,t+4,42,17,bCol,236,4)
+                P.fill(right-46,t+4,42,17,bCol,242,4)
                 text(right-25,t+12.5,string.format("%.0f%%",pct),11,tCol,nil,"bold",40)
                 if slot.better then
-                    P.fill(x+4,t+4,38,17,0x9B2B1C,238,4)
+                    P.fill(x+4,t+4,38,17,0x9B2B1C,244,4)
                     text(x+23,t+12.5,"↑换伴",10,0xFFE9A3,nil,"bold",36)
                 end
             elseif w.reserved then
-                P.fill(right-38,t+4,34,17,0x4B3316,232,4)
+                P.fill(right-38,t+4,34,17,0x4B3316,238,4)
                 text(right-21,t+12.5,"核实",10.5,gold,nil,"bold",32)
+            end
+            -- Compact value pill at bottom-right so tier & worth are clear at a glance.
+            if not slot.sealed then
+                P.fill(x+4,bot-20,sz-8,16,0x120B07,185,3)
+                text(x+sz*.5,bot-12,"¥"..P.money(w.value),10.5,tierCol,nil,"bold",sz-12)
             end
             P.hit("catSlot"..slot.slotIndex,x,t,sz,sz,"selectCatalog",slot.slotIndex)
         end

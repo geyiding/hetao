@@ -234,9 +234,31 @@ void fragment(){
             c=mix(c,vec3(.66,.61,.50),.68);
             glazed*=.12;
         }
-        c=mix(c,mix(vec3(.285,.061,.018),vec3(.85,.275,.064),lightness),smoothstep(.0,.32,level));
-        c=mix(c,mix(vec3(.166,.018,.007),vec3(.60,.088,.024),lightness),smoothstep(.27,.72,level));
-        c=mix(c,mix(vec3(.081,.006,.004),vec3(.355,.027,.014),lightness),smoothstep(.65,1.,level));
+        // 4 authentic Wenwan patina palettes selected via u_ripe.x:
+        // 0 = Honey Amber (蜜蜡黄), 1 = Glazed Tangerine (琥珀橘),
+        // 2 = Warm Agate Brown-Red (玛瑙红), 3 = Aged Bronze-Walnut (紫金棕)
+        float st=u_ripe.x;
+        vec3 s1Lo,s1Hi,s2Lo,s2Hi,s3Lo,s3Hi;
+        if(st<.5){
+            s1Lo=vec3(.34,.15,.035); s1Hi=vec3(.92,.56,.15);
+            s2Lo=vec3(.29,.11,.020); s2Hi=vec3(.86,.44,.085);
+            s3Lo=vec3(.22,.075,.012); s3Hi=vec3(.76,.33,.055);
+        }else if(st<1.5){
+            s1Lo=vec3(.32,.11,.026); s1Hi=vec3(.89,.42,.105);
+            s2Lo=vec3(.25,.068,.014); s2Hi=vec3(.78,.26,.050);
+            s3Lo=vec3(.18,.042,.009); s3Hi=vec3(.65,.165,.028);
+        }else if(st<2.5){
+            s1Lo=vec3(.28,.085,.024); s1Hi=vec3(.82,.33,.090);
+            s2Lo=vec3(.19,.040,.013); s2Hi=vec3(.64,.16,.042);
+            s3Lo=vec3(.12,.022,.009); s3Hi=vec3(.48,.085,.026);
+        }else{
+            s1Lo=vec3(.24,.095,.038); s1Hi=vec3(.70,.36,.145);
+            s2Lo=vec3(.15,.048,.020); s2Hi=vec3(.50,.20,.072);
+            s3Lo=vec3(.095,.028,.014); s3Hi=vec3(.36,.115,.042);
+        }
+        c=mix(c,mix(s1Lo,s1Hi,lightness),smoothstep(.0,.32,level));
+        c=mix(c,mix(s2Lo,s2Hi,lightness),smoothstep(.27,.72,level));
+        c=mix(c,mix(s3Lo,s3Hi,lightness),smoothstep(.65,1.,level));
         c*=mix(vec3(1.08,1.14,1.11),vec3(.83,.70,.61),u_fruit.y);
         float fibers=field(p*vec3(62.,21.,57.)+mid*1.9);
         float pinholes=smoothstep(.67,.84,fibers+.12*grain);
