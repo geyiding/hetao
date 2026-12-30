@@ -246,7 +246,7 @@ local function catalog(app)
         local de=math.abs(w.a.edge-w.b.edge)
         local db=math.abs(w.a.belly-w.b.belly)
         local dh=math.abs(w.a.height-w.b.height)
-        text(26,cy+62,"合价 ¥"..P.money(w.value).."（×"..string.format("%.2f",w.mult or 1).."  ·  多赚 +"..P.money(w.gain).."）",14.5,gold,"l","bold",338)
+        text(26,cy+62,string.format("单(¥%s+¥%s)×%.2f = 合价 ¥%s（+%s）",P.money(w.a.value),P.money(w.b.value),w.mult or 1,P.money(w.value),P.money(w.gain)),13.5,gold,"l","bold",342)
         text(26,cy+85,string.format("三围差：边 %.1f  肚 %.1f  高 %.1f mm   ·   %s",de,db,dh,Care.label(w)),13,white,"l",nil,338)
         if sel.better then
             P.fill(24,cy+103,342,26,0x5E2812,225,6)

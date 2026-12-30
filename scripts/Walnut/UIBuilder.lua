@@ -251,8 +251,8 @@ local function compareView(app,a,b,base,list,pair,pct,isExisting,pairSwap)
     local one=app.page=="bag" and not list[app.index].b and not pairSwap
     local leftLabel=pairSwap and (pairSwap.keepSide==1 and "留甲 " or "留乙 ") or "甲 "
     local rightLabel=pairSwap and "新伴 " or "乙 "
-    text(ax,base+8,leftLabel..D.varieties[a.type].short.." · "..D.patterns[a.pattern],14,jade,nil,"bold",174,255,true)
-    text(bx,base+8,rightLabel..D.varieties[b.type].short.." · "..D.patterns[b.pattern]..(one and "  ›" or ""),14,gold,nil,"bold",174,255,true)
+    text(ax,base+8,leftLabel..D.varieties[a.type].short.." · ¥"..money(a.value),14,jade,nil,"bold",174,255,true)
+    text(bx,base+8,rightLabel..D.varieties[b.type].short.." · ¥"..money(b.value)..(one and " ›" or ""),14,gold,nil,"bold",174,255,true)
     if one then P.hit("justOne",202,base-5,174,29) end
 end
 local function tagLine(str,y,col)
@@ -641,19 +641,19 @@ local function goods(app,base,r,cy,topY,act)
         if pairSwap then
             if pair then
                 local dv=pair.value-pairSwap.oldValue
-                infoLine=string.format("新合价 ¥%s（比原配 %s¥%s · 老伴退回仓库）",money(pair.value),dv>=0 and "+" or "-",money(abs(dv)))
+                infoLine=string.format("(¥%s+¥%s)×%.2f=¥%s（比原配 %s¥%s）",money(a.value),money(b.value),pair.mult,money(pair.value),dv>=0 and "+" or "-",money(abs(dv)))
             else
                 infoLine=reason or "尺寸差距过大"
             end
         elseif isExisting then
-            infoLine=string.format("合价 ¥%s（×%.2f） · 匹配度 %.1f%% · 多赚 +%s",money(w.value),w.mult or 1,pct or 0,money(w.gain))
+            infoLine=string.format("(¥%s+¥%s)×%.2f = 合价 ¥%s（多赚 +%s）",money(a.value),money(b.value),w.mult or 1,money(w.value),money(w.gain))
         elseif shop then
-            infoLine=pair and ("买乙 ¥"..money(w.cost).."  ·  合价 ¥"..money(pair.value).."  ·  净增 "..signed(pair.value-a.value-w.cost))
+            infoLine=pair and string.format("(¥%s+¥%s)×%.2f=¥%s · 买乙¥%s 净增 %s",money(a.value),money(b.value),pair.mult,money(pair.value),money(w.cost),signed(pair.value-a.value-w.cost))
                 or ("乙开价 ¥"..money(w.cost).."  ·  单卖 ¥"..money(w.value).."  ·  "..(reason or ""))
         else
-            infoLine=pair and ("合价 ¥"..money(pair.value).."（×"..string.format("%.2f",pair.mult).."） ·  多卖 +"..money(pair.gain)) or (reason or "")
+            infoLine=pair and string.format("(¥%s+¥%s)×%.2f = 合价 ¥%s（多卖 +%s）",money(a.value),money(b.value),pair.mult,money(pair.value),money(pair.gain)) or (reason or "")
         end
-        text(195,lineY,infoLine,14.5,detail and gold or red,nil,"bold",362,255,true)
+        text(195,lineY,infoLine,13.5,detail and gold or red,nil,"bold",370,255,true)
     else
         if #list>1 then
             P.arrow("prev",27,cy-62,"prev")
