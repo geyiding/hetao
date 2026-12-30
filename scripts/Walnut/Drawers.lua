@@ -1,5 +1,4 @@
--- Business warehouse square-grid layout (3x3 large square slots + fixed detail card below).
-local D=require("Walnut/Data")
+-- Business warehouse square-grid layout (3 categories: sealed / single / pair; 3x3 square slots + detail card).
 local G=require("Walnut/GameState")
 local M={}
 local PER_PAGE=9
@@ -9,24 +8,46 @@ local function add(out,fruit,idx,sealed,better)
     out[#out+1]={fruit=fruit,idx=idx,sealed=sealed,better=better}
 end
 
-function M.items(s,filter)
-    local out={}
-    if filter=="all" or filter=="sealed" then
-        for i=#s.sealed,1,-1 do add(out,s.sealed[i],i,true,nil) end
+function M.counts(s)
+    local single,pair=0,0
+    for _,w in ipairs(s.bag) do
+        if w.b then pair=pair+1 else single=single+1 end
     end
-    for i=#s.bag,1,-1 do
-        local w=s.bag[i]
-        local ok=filter=="all" or (filter=="pair" and w.b) or (filter=="single" and not w.b)
-        if ok then
-            local better=w.b and G.betterForPair(s,i) or nil
-            add(out,w,i,false,better)
+    return #s.sealed,single,pair
+end
+
+function M.defaultFilter(s,preferred)
+    if preferred=="sealed" or preferred=="single" or preferred=="pair" then
+        return preferred
+    end
+    local sealedN,singleN,pairN=M.counts(s)
+    if singleN>0 then return "single" end
+    if pairN>0 then return "pair" end
+    if sealedN>0 then return "sealed" end
+    return "single"
+end
+
+function M.items(s,filter)
+    local f=M.defaultFilter(s,filter)
+    local out={}
+    if f=="sealed" then
+        for i=#s.sealed,1,-1 do add(out,s.sealed[i],i,true,nil) end
+    else
+        for i=#s.bag,1,-1 do
+            local w=s.bag[i]
+            local ok=(f=="pair" and w.b) or (f=="single" and not w.b)
+            if ok then
+                local better=w.b and G.betterForPair(s,i) or nil
+                add(out,w,i,false,better)
+            end
         end
     end
     return out
 end
 
 function M.page(app)
-    local list=M.items(app.s,app.filter or "all")
+    app.filter=M.defaultFilter(app.s,app.filter)
+    local list=M.items(app.s,app.filter)
     local pages=math.max(1,math.ceil(#list/PER_PAGE))
     app.catalogPage=math.max(1,math.min(app.catalogPage or 1,pages))
     local h=app.h

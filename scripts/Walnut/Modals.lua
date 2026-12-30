@@ -147,8 +147,14 @@ local function catalog(app)
     local cCount=Store.cardCount(app.store.data)
     btn("cards",276,12,102,34,"配对卡 "..cCount,cCount>0 and "gold" or "ink",nil,nil,14)
     text(195,57,"成品 "..#s.bag.." 件   ·   青皮 "..#s.sealed.." 颗   ·   成品值 ¥"..P.money(G.total(s)-s.cash),13,white,nil,"bold",366,245,true)
-    for i,v in ipairs({{"all","全部"},{"sealed","未开"},{"single","单只"},{"pair","对子"}}) do
-        btn("filter"..i,12+(i-1)*93,71,87,33,v[2],app.filter==v[1] and "gold" or "dark","filter",v[1],14)
+    local sealedN,singleN,pairN=Drawers.counts(s)
+    local tabs={
+        {"sealed","未开 "..sealedN},
+        {"single","单只 "..singleN},
+        {"pair","对子 "..pairN},
+    }
+    for i,v in ipairs(tabs) do
+        btn("filter"..i,12+(i-1)*124,71,118,33,v[2],app.filter==v[1] and "gold" or "dark","filter",v[1],14.5)
     end
 
     local adBusy=Ads.busy()
@@ -156,13 +162,14 @@ local function catalog(app)
         local ey=layout.top+16
         local eh=math.max(176,layout.cardY-ey-12)
         P.plaque(16,ey,358,eh,"board",12)
-        text(195,ey+eh*.26,app.filter=="sealed" and "暂无未开青皮" or app.filter=="all" and "藏匣待填" or "暂无这类藏品",26,gold,nil,"brush")
+        local emptyTitle=app.filter=="sealed" and "暂无未开青皮" or app.filter=="pair" and "暂无已成对子" or "暂无成品单只"
+        text(195,ey+eh*.26,emptyTitle,26,gold,nil,"brush")
         if app.filter=="sealed" then
             line(ey+eh*.47,"看一次激励视频，随机免费领 3 颗未开青皮入库",white,13.5)
             btn("adFreeSealedEmpty",44,ey+eh*.62,302,44,Ads.label("看广告随机领 3 颗未开青皮"),adBusy and "dull" or "gold","adFreeSealed",nil,15)
             btn("visitMarket",115,ey+eh*.82,160,34,"去市集挑青皮","dark","market",nil,13.5)
         else
-            line(ey+eh*.52,"在市集选「买下入库」存青皮，或剥净后存入仓库",soft,14)
+            line(ey+eh*.52,app.filter=="pair" and "在「单只」中挑选相近的两颗核桃试配即可成对" or "在市集买青皮剥净存入，或去「未开」取出开皮",soft,13.5)
             btn("visitMarket",100,ey+eh*.72,190,44,"去挑青皮","jade","market")
         end
     else

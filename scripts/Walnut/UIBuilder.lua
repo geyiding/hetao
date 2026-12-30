@@ -512,7 +512,7 @@ local function soldRevealView(app,base,r,cy,topY,act)
     facts(w,y+d*3.44)
     tagLine(D.reason(w).."  ·  拖动可细看全貌",y+d*4.14,soft)
 
-    mainAction("closeReveal",16,358,act,"收钱回摊","jade")
+    mainAction("closeReveal",16,358,act,rev.returnOrigin=="sealed" and "收钱回仓库" or "收钱回摊","jade")
 end
 local function drawCandidateStrip(app,cands,activeIdx,y,pairSwap)
     local tr=app.trial

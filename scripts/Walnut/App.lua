@@ -18,7 +18,7 @@ local function seed()
 end
 function App.new(st)
     local self=setmetatable({clock=0,hits={},lock=0,store=st or Store.open(seed()),index=1,boardPage=1,page="market",
-        yaw=0,tilt=14,velocity=0,age=0,toastTime=0,dx=0,selectedAt=0,spec={}},App)
+        yaw=0,tilt=14,velocity=0,age=0,toastTime=0,dx=0,selectedAt=0,spec={},modalStack={},openOrigin="market"},App)
     self.radius=.245
     self.face=1
     self.s=self.store.data.business
@@ -82,10 +82,47 @@ function App:recordTrial(anchor,mate,pair,pct,pairSwap)
     tr.isNewBest=newBest
     return tr
 end
+function App:pushModal(name)
+    if self.modal and self.modal~=name then
+        self.modalStack[#self.modalStack+1]=self.modal
+    end
+    self.modal=name
+end
+function App:popModal()
+    local prev=table.remove(self.modalStack)
+    self.modal=prev
+end
+function App:openCatalog(filter,keepFruit)
+    local Drawers=require("Walnut/Drawers")
+    self:go("bag")
+    self.modalStack={}
+    local chosen=filter
+    if not chosen and keepFruit then
+        if keepFruit.b then chosen="pair"
+        else
+            local foundSealed=false
+            for _,v in ipairs(self.s.sealed) do if v==keepFruit then foundSealed=true break end end
+            chosen=foundSealed and "sealed" or "single"
+        end
+    end
+    if not chosen then
+        -- Keep last valid filter if it has items, otherwise smart-pick a non-empty category.
+        local prev=self.filter
+        if prev=="sealed" or prev=="single" or prev=="pair" then
+            if #Drawers.items(self.s,prev)>0 then chosen=prev end
+        end
+    end
+    self.filter=Drawers.defaultFilter(self.s,chosen)
+    self.catalogPage=1
+    self.catalogSel=1
+    self.catalogFruit=keepFruit
+    self.modal="catalog"
+end
 function App:go(page,i)
     self:resetView()
     self.page=page
     self.modal=nil
+    self.modalStack={}
     local s=self.s
     if page=="shop" then
         local best=0
@@ -227,6 +264,7 @@ function App:act(k,i)
         self:pose()
         cue="slide"
     elseif k=="arena" and s.business then
+        self.modalStack={}
         self.modal="arena"
         self.rank:sync(false)
     elseif k=="enter" and s.business and self.modal=="arena" then
@@ -237,7 +275,7 @@ function App:act(k,i)
         if G.rescue(s) then changed=true self:message("周转金已补至 150 金币") cue="cash" end
     elseif k=="catalog" and s.business then
         local keepFruit=(self.page=="bag" and s.bag[self.index]) or nil
-        self.catalogPage=1 self.filter="all" self.catalogSel=1 self.catalogFruit=keepFruit self.modal="catalog"
+        self:openCatalog(nil,keepFruit)
     elseif k=="filter" then
         self.filter=i self.catalogPage=1 self.catalogSel=1 self.catalogFruit=nil
     elseif k=="selectCatalog" and self.modal=="catalog" then
@@ -252,6 +290,7 @@ function App:act(k,i)
     elseif k=="openStoredDirect" and self.modal=="catalog" then
         if G.unseal(s,i) then
             self.catalogFruit=nil
+            self.openOrigin="sealed"
             self:go("market") self.lock=.25 changed=true cue="pick"
         end
     elseif k=="catalogCare" and self.modal=="catalog" and s.bag[i] then
@@ -292,16 +331,21 @@ function App:act(k,i)
     elseif k=="catalogPrev" then self.catalogPage=math.max(1,self.catalogPage-1) self.catalogSel=1 self.catalogFruit=nil
     elseif k=="catalogNext" then self.catalogPage=self.catalogPage+1 self.catalogSel=1 self.catalogFruit=nil
     elseif k=="cards" and s.business then
-        self.cardPage=1 self.modal="cards"
+        self.cardPage=1
+        self:pushModal("cards")
         self.rank:sync(false)
     elseif k=="pickCard" and s.business then
         local w=s.bag[i]
         if not w or w.b or w.reserved then return end
+        local prevStack=self.modalStack
+        local prevModal=self.modal
         self:go("bag",i)
+        self.modalStack=prevStack
+        if prevModal then self.modalStack[#self.modalStack+1]=prevModal end
         self.single=true self.cardTarget=w self.modal="cardConfirm"
     elseif k=="useCard" and s.business and self.modal=="cardConfirm" then
         if self.cardTarget==s.bag[self.index] and self.rank:redeem(self.index) then
-            self.modal=nil self:message(self.rank.failed and self.rank.status or "正在核对配对卡")
+            self.modal=nil self.modalStack={} self:message(self.rank.failed and self.rank.status or "正在核对配对卡")
         else self:message(st.dirty and st.status or "暂时无法使用，请稍后再试") end
     elseif k=="cardsPrev" then self.cardPage=math.max(1,self.cardPage-1)
     elseif k=="cardsNext" then self.cardPage=self.cardPage+1
@@ -320,17 +364,22 @@ function App:act(k,i)
         end
     elseif k=="stash" then
         if G.stash(s) then
-            self:go("market") self:message("已原封存入仓库") changed=true cue="pick"
+            local fromSealed=(s.business and self.openOrigin=="sealed")
+            self.openOrigin="market"
+            if fromSealed then self:openCatalog("sealed") else self:go("market") end
+            self:message("已原封存回仓库") changed=true cue="pick"
         end
     elseif k=="selectGreen" and self.modal=="catalog" then
-        self.greenIndex=i self.modal="sealed"
+        self.greenIndex=i self:pushModal("sealed")
     elseif k=="openStored" and self.modal=="sealed" then
         if G.unseal(s,self.greenIndex) then
+            self.openOrigin="sealed"
             self:go("market") self.lock=.25 changed=true cue="pick"
         end
-    elseif k=="cancelStored" then self.modal="catalog"
+    elseif k=="cancelStored" then self:popModal()
     elseif k=="buy" then
         if G.buy(s,s.selected) then
+            self.openOrigin="market"
             self:resetView()
             changed=true cue="pick" self.lock=.26
         end
@@ -360,31 +409,45 @@ function App:act(k,i)
             changed=true cue="peel"
         end
     elseif k=="closeReveal" then
+        local backSealed=(s.business and self.soldReveal and self.soldReveal.returnOrigin=="sealed")
         self.soldReveal=nil
-        self:resetView()
+        if backSealed then
+            self:openCatalog("sealed")
+        else
+            self:resetView()
+        end
         cue="tap"
     elseif k=="takeBid" or k=="keep" or k=="sellResult" then
         local keep=k=="keep"
         local wasWindow=(k=="takeBid" and s.stage=="window")
         local soldFruit=wasWindow and s.current or nil
         local dealPrice=soldFruit and G.offer(soldFruit) or 0
+        local origin=self.openOrigin
         if G.dispose(s,keep) then
-            self:go("market")
-            if keep then
-                cue="pick"
-                local found=false
-                for _,w in ipairs(s.shop) do if G.bestMatch(s,w) then found=true break end end
-                self:message(found and "成品摊有能配对的，去比一比" or s.business and "已存入仓库" or "已收入核桃匣")
-            elseif wasWindow and soldFruit then
+            self.openOrigin="market"
+            if wasWindow and soldFruit then
+                self:go("market")
                 -- Unstripped resale: immediately reveal what the boss peeled open.
-                self.soldReveal={fruit=soldFruit,sold=dealPrice,cost=soldFruit.cost,actual=soldFruit.value,at=self.clock}
+                self.soldReveal={fruit=soldFruit,sold=dealPrice,cost=soldFruit.cost,actual=soldFruit.value,at=self.clock,returnOrigin=origin}
                 local dodged=dealPrice>soldFruit.value
                 local missed=soldFruit.value>=dealPrice*1.5 or soldFruit.value-dealPrice>=150
                 cue=dodged and "ding" or missed and "drop" or "cash"
                 self:startFx(dodged and "win" or missed and "loss" or "cash",.28)
             else
-                cue="cash"
-                self:startFx("cash",.25)
+                if s.business and origin=="sealed" then
+                    self:openCatalog("sealed")
+                else
+                    self:go("market")
+                end
+                if keep then
+                    cue="pick"
+                    local found=false
+                    for _,w in ipairs(s.shop) do if G.bestMatch(s,w) then found=true break end end
+                    self:message(found and "成品摊有能配对的，去比一比" or s.business and "已存入仓库" or "已收入核桃匣")
+                else
+                    cue="cash"
+                    self:startFx("cash",.25)
+                end
             end
             changed=true self.lock=.28
         end
@@ -394,13 +457,13 @@ function App:act(k,i)
         self:saveRub()
         self:switchMode(st.data.business)
         if k=="toWarehouse" and self.s.stage=="market" then
-            self:go("bag") self.modal="catalog" self.catalogPage=1 self.filter="all"
+            self:openCatalog()
         end
     elseif k=="arenaHub" then
-        self.modal="raceMenu"
+        self:pushModal("raceMenu")
     elseif k=="market" or k=="shop" or k=="bag" then
         if k=="bag" and s.business then
-            self:go("bag") self.modal="catalog" self.catalogPage=1 self.filter="all"
+            self:openCatalog()
         else self:go(k) end
         cue="slide"
     elseif k=="next" or k=="prev" then
@@ -555,14 +618,19 @@ function App:act(k,i)
         end
     elseif k=="sellBag" then
         if s.bag[self.index] and s.bag[self.index].reserved then self:message("正在核对配对卡，请稍后再试") return end
+        local wasPair=s.bag[self.index] and s.bag[self.index].b~=nil
         if G.sell(s,self.index) then
-            self:go(#s.bag>0 and "bag" or "market",max(1,min(self.index,#s.bag)))
+            if s.business then
+                self:openCatalog(wasPair and "pair" or "single")
+            else
+                self:go(#s.bag>0 and "bag" or "market",max(1,min(self.index,#s.bag)))
+            end
             self:startFx("cash",.31)
             changed=true cue="cash"
         end
     elseif k=="exit" and not s.business then
         if s.opened<1 and s.paid==0 then self:message("先挑一颗青皮，再结账离场")
-        else self.modal="exit" end
+        else self:pushModal("exit") end
     elseif k=="confirm" and not s.business and self.modal=="exit" then
         if st:finish(Rank.day(st.uid)) then
             self:go("market")
@@ -573,23 +641,15 @@ function App:act(k,i)
         self:fresh() cue="pick" self.lock=.32
     elseif k=="tagHelp" and i then
         self.tagHelpItem=i
-        self.modal="tagHelp"
+        self:pushModal("tagHelp")
     elseif k=="settings" or k=="help" or k=="restart" or k=="guaranteeHelp" then
-        self.modal=k
+        self:pushModal(k)
     elseif k=="close" then
-        if self.modal=="rank" and self.rankReturn then
-            self.modal=self.rankReturn
-            self.rankReturn=nil
-        else
-            self.modal=(self.modal=="notes" or self.modal=="restart") and "settings" or self.modal=="cardConfirm" and "cards" or nil
-        end
+        self:popModal()
     elseif k=="rank" or k=="daily" or k=="total" or k=="retryRank" then
-        if k=="rank" and self.modal~="rank" then
-            self.rankReturn=(self.modal=="arena" or self.modal=="catalog") and self.modal or nil
-        end
         self.boardPage=1
         self.boardTab=k=="total" and "total" or k=="retryRank" and self.boardTab or "daily"
-        self.modal="rank"
+        self:pushModal("rank")
         self.rank:sync(true,self.boardTab)
     elseif k=="retryCards" then
         if st.dirty then st:commit() end
@@ -603,7 +663,7 @@ function App:act(k,i)
         Audio.refresh()
         changed=true
     elseif k=="notes" then
-        self.modal="notes"
+        self:pushModal("notes")
         changed=Notes.MarkRead(st.data.prefs)
     end
     if changed and not st:commit() then self:message(st.status) end
