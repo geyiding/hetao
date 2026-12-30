@@ -211,7 +211,7 @@ local function finish(mat,w,look,motion)
     uniform(mat,"u_care",water,top,low,motion or 0)
     uniform(mat,"u_ripe",varietyShaderParams(w))
 end
-local piles={.91,.84,1.02,.96,.94,1.02,1.03,.86,.95,1.01}
+local piles={.91,.84,1.02,.96,.94,1.02,1.03,.86,.95,1.01,.81,.94}
 local function pileOf(f)
     return (f.shortRib or f.ribs>2) and .95 or (piles[f.type] or .95)
 end

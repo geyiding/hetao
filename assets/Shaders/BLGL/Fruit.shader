@@ -105,10 +105,19 @@ void vertex(){
             // 满天星狮子头: plump rounded belly & compact waist
             float midBell=1.-smoothstep(.10,.88,abs(h));
             VERTEX.xz*=1.+.075*midBell;
-        }else if(vm>=3.5){
+        }else if(vm>=3.5 && vm<4.5){
             // 麦穗虎头: bold broad square shoulders & stout stance
             float broad=smoothstep(.05,.62,h)*(1.-smoothstep(.76,1.,h));
             VERTEX.xz*=1.+.07*broad;
+        }else if(vm>=4.5 && vm<5.5){
+            // 秦闷狮子头: extreme low-pile buried apex & ultra-wide flat base
+            VERTEX.y-=smoothstep(.45,1.,h)*.10*exp(-radius*radius*8.);
+            VERTEX.xz*=1.+.085*(1.-smoothstep(.25,.95,abs(h)));
+            VERTEX.y=mix(VERTEX.y,u_min.y+.03,foot*.45);
+        }else if(vm>=5.5){
+            // 野生铁核桃: rugged heavy-boned wild contour with prominent mid-seam
+            VERTEX.y*=.98+.04*smoothstep(.45,1.,abs(h));
+            VERTEX.xz*=1.-.045*smoothstep(.20,.85,abs(h))+.04*seam;
         }
         // Keep each mesh extremum fixed so the calipers and turntable agree.
         vec3 margin=min(v_pos-u_min.xyz,u_max.xyz-v_pos);

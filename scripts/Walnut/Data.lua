@@ -16,11 +16,13 @@ D.varieties = {
     {name="满天星狮子头",short="满天星",  origin="河北涞水",   price=235, edge=41.8, pile=.86, risk=.24, mesh=1, morph=3, patinaStyle=1, translucency=.75, patinaDays=5,  patinaBonus=1.68, patinaDesc="细密星纹，走凝脂鸡油黄老蜜蜡", note="圆肚矮桩配细密星纹，手感极佳"},
     {name="麦穗虎头",   short="麦穗虎头", origin="北京平谷",   price=355, edge=42.5, pile=.93, risk=.30, mesh=4, morph=4, patinaStyle=3, translucency=.70, patinaDays=7,  patinaBonus=1.80, patinaDesc="四大名核之一，粗筋厚瓷玛瑙枣红", note="纹路如饱满麦穗，宽肩厚实大气"},
     {name="公子帽",     short="公子帽",   origin="天津蓟州",   price=410, edge=42.9, pile=.98, risk=.32, mesh=3, morph=2, patinaStyle=2, translucency=.92, patinaDays=8,  patinaBonus=1.90, patinaDesc="四大名核之一，大耳薄边玻璃底牛津红", note="飘逸大耳出尖俏丽，玻璃底极品"},
+    {name="秦闷狮子头", short="秦闷",     origin="河北秦皇岛", price=320, edge=42.2, pile=.81, risk=.25, mesh=2, morph=5, patinaStyle=2, translucency=.86, patinaDays=5,  patinaBonus=1.82, patinaDesc="极致矮桩闷尖，易出玻璃底牛津红", note="直播间顶流，矮桩大肚闷尖讨喜"},
+    {name="野生铁核桃", short="铁核",     origin="西南深山",   price=95,  edge=39.2, pile=.94, risk=.34, mesh=6, morph=6, patinaStyle=4, translucency=.62, patinaDays=11, patinaBonus=1.95, patinaDesc="硬骨压手耐盘，久盘呈厚瓷紫檀老棕", note="野果多出三棱四棱，耐盘抗裂"},
 }
 D.tierPools={
-    {1, 2, 7},          -- Band 1: affordable classics + Shenji
-    {3, 8, 4, 9},       -- Band 2: mid-high classics + Mantianxing / Hutou
-    {10, 5, 6},         -- Band 3: top-tier Gongzimao / Nanjiangshi / Malaosi
+    {1, 2, 7, 12},      -- Band 1: 白狮子、磨盘、沈鸡、铁核
+    {3, 8, 4, 11, 9},   -- Band 2: 老官帽、满天星、四座楼、秦闷、麦穗虎头
+    {10, 5, 6},         -- Band 3: 公子帽、南疆石、马老四
 }
 D.guarantees = {
     [0] = {short="不保熟", name="不保熟 · 赌毛果", rule="便宜两成自担夹生/糠籽，细看皮色与分量"},
@@ -420,7 +422,7 @@ function D.fruit(s,typ,band,finished)
             w.ribs=2
         end
     else
-        local rare=(high and .046 or .016)+(bulge and .075 or 0)+(event==2 and .065 or 0)
+        local rare=(high and .046 or .016)+(bulge and .075 or 0)+(event==2 and .065 or 0)+(typ==12 and .030 or 0)
         w.ribs=chance(s,rare) and (chance(s,.18) and 4 or 3) or 2
         if not finished and w.ribs==2 and w.defect==0 and w.seed%37==0 then w.shortRib=true end
     end
