@@ -12,15 +12,64 @@
     "category": "simulation",
     "screen_orientation": "portrait",
     "collection_type": "simulation",
-    "trial_note": "",
+    "trial_note": "灵感来源于短视频，将一种融合了刺激博弈与文化的内容做入游戏！",
     "app_platforms": "1,2",
     "app_id": 1232988,
     "developer_id": 393565,
-    "miniapp_id": "tapmcraqxwgwslmddx"
+    "miniapp_id": "tapmcraqxwgwslmddx",
+    "gameplay_demo_video_id": 6413195
   },
   "assets": {
-    "icon": "",
-    "screenshots": [],
-    "promotional_image": ""
+    "icon": "./game_material/ICON_custom_20261230.png",
+    "screenshots": [
+      "./game_material/SCREENSHOT_2026-12-30T14-06-36_01.png",
+      "./game_material/SCREENSHOT_2026-12-30T14-06-36_02.png",
+      "./game_material/SCREENSHOT_2026-12-30T14-06-36_03.png"
+    ],
+    "promotional_image": "./game_material/PROMO_custom_20261230.jpg",
+    "source_screenshots": [
+      "_uploads/92ca8131c3ab1c2b4cf357c775b219d57815b2e14842f68da4cd97d5c93e7747.png"
+    ],
+    "icon_url": "https://img-tc.tapimg.com/market/images/FkVgzq1xLeeTe0m9TasVbF_viFsl.png",
+    "screenshot_urls": [
+      "https://img-tc.tapimg.com/market/images/FlG72jTXIG9xhgW_PGa0eMvXXwHI.png",
+      "https://img-tc.tapimg.com/market/images/FmjTsr0_cKNrQ2ehlYFfsRamh77g.png",
+      "https://img-tc.tapimg.com/market/images/FihzRT1XoabOfY3IAM6HNRxfZdv5.png"
+    ],
+    "promotional_image_url": "https://img-tc.tapimg.com/market/images/FlJjFHvXiQ8EsO_T_Igx2r4c2i-p.jpg",
+    "cover_horizontal": "./game_material/COVER_HORIZONTAL_custom_20261230.png",
+    "cover_horizontal_url": "https://img-tc.tapimg.com/market/images/FqCyDbKM9mkFRZ5qYykkt9lgRmk_.png",
+    "cover_vertical": "./game_material/COVER_VERTICAL_custom_20261230.png",
+    "cover_vertical_url": "https://img-tc.tapimg.com/market/images/Fty0RyAfKfqkSWyVI-fWoNLXPhkP.png",
+    "square_promotional_image": "./game_material/SQUARE_PROMO_custom_20261230.jpg",
+    "square_promotional_image_url": "https://img-tc.tapimg.com/market/images/FoGg_Jhr43ifPWFoIq40QQx30atI.jpg"
+  },
+  "dc_publish_sync": {
+    "synced": true,
+    "dcVersion": "V-20261229",
+    "dcStatus": "INIT",
+    "baseFields": {
+      "info.trailer.video_id": null,
+      "info.trailer.video_title": null,
+      "title": "开个核桃",
+      "description": "经营核桃摊，挑果、擦皮、刷洗、找对，卖货或入库。竞技场每局一千本金、十二颗青皮，每天不限次，最高单局净盈利冲榜拿配对卡。",
+      "category": "simulation",
+      "trial_note": "灵感来源于短视频，将一种融合了刺激博弈与文化的内容做入游戏！",
+      "icon_url": "https://img-tc.tapimg.com/market/images/FkVgzq1xLeeTe0m9TasVbF_viFsl.png",
+      "banner_url": "https://img-tc.tapimg.com/market/images/FlJjFHvXiQ8EsO_T_Igx2r4c2i-p.jpg",
+      "square_promo_url": "https://img-tc.tapimg.com/market/images/FoGg_Jhr43ifPWFoIq40QQx30atI.jpg",
+      "cover_horizontal_url": "https://img-tc.tapimg.com/market/images/FqCyDbKM9mkFRZ5qYykkt9lgRmk_.png",
+      "cover_vertical_url": "https://img-tc.tapimg.com/market/images/Fty0RyAfKfqkSWyVI-fWoNLXPhkP.png",
+      "screenshot_urls": [
+        "https://img-tc.tapimg.com/market/images/FlG72jTXIG9xhgW_PGa0eMvXXwHI.png",
+        "https://img-tc.tapimg.com/market/images/FmjTsr0_cKNrQ2ehlYFfsRamh77g.png",
+        "https://img-tc.tapimg.com/market/images/FihzRT1XoabOfY3IAM6HNRxfZdv5.png"
+      ]
+    },
+    "pending": {},
+    "baseGameplayDemoVideoId": 6413195
+  },
+  "metadata": {
+    "updated_at": "2026-12-30T14:13:13.883Z"
   }
 }
