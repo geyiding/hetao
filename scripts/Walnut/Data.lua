@@ -359,17 +359,19 @@ function D.fruit(s,typ,band,finished)
     w.huskPinhole=huskPinhole
     w.spots=huskBruise and .95 or huskPinhole and .62 or range(s,.06,.34)
 
-    -- 4. Dimensions & weights (unripe/hollow/wormhole physically weigh less!)
+    -- 4. Dimensions & weights strictly bounded by each cultivar's real genetic pool!
+    local gene=Shape.gene(typ)
     local edgeRoll=range(s,-3.7,3.9)+range(s,-1.6,1.6)+(heavy and .55 or -.16)+prdEdge
     local edge=v.edge+edgeRoll-(thick and 1.35 or 0)+(high and 1.4+level*.6 or band==1 and -3.55 or 0)
-    local form=range(s,-.066,.070)
+    local span=gene.pileSpan or .038
+    local form=range(s,-span,span)
     w.edge=tenth(edge)
-    w.belly=tenth(edge*range(s,.90,1.005))
+    w.belly=tenth(edge*range(s,gene.bMin or .91,gene.bMax or 1.00))
     w.height=tenth(edge*(v.pile+form))
     w.outer=tenth(edge+range(s,10,14)+(thick and 5.2 or 0))
     w.form=clamp(.98+form+(v.pile-.92)*.4,.88,1.11)
     w.tone=range(s,.1,.87)
-    w.pattern=int(s,1,4)
+    w.pattern=gene.grains[int(s,1,#gene.grains)]
 
     -- 5. Defects derived from physical causes (NO invisible wormhole, NO bruise-less yinpi!)
     local defect=0

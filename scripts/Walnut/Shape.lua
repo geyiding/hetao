@@ -66,14 +66,42 @@ function S.maturityTag(w)
     if ripe==2 then return S.maturity[3] end
     return S.specimenEligible(w) and S.maturity[4] or S.maturity[2]
 end
+-- Variety genetic bounds: keeps each cultivar true to real-world Wenwan anatomy
+-- while preserving natural individual variation (frame, ribs, size, flaws).
+-- tips: 1=高尖,2=圆尖,3=闷尖 | bases: 1=圆底,2=凹底,3=大平底 | grains: 1=流水,2=疙瘩,3=密细,4=大粗筋
+-- piles: 1=高桩,2=中桩,3=矮桩 | bellies: 1=瘪肚,2=饱肚,3=圆肚
+S.varietyGenes={
+    [1] ={piles={2,3},bellies={2,3},tips={2,3},bases={2,3},grains={1,2,4},pileSpan=.038,bMin=.935,bMax=1.000,def={pile=3,belly=2,tip=3,base=3,grain=1}}, -- 白狮子头
+    [2] ={piles={2,3},bellies={2,3},tips={3,2},bases={3,2},grains={1,2,4},pileSpan=.035,bMin=.940,bMax=1.010,def={pile=3,belly=3,tip=3,base=3,grain=1}}, -- 磨盘狮子头
+    [3] ={piles={1,2},bellies={1,2},tips={3,2},bases={2,3},grains={1,4,2},pileSpan=.038,bMin=.895,bMax=.968, def={pile=1,belly=2,tip=3,base=2,grain=1}}, -- 闷尖老官帽
+    [4] ={piles={2,3},bellies={2,3},tips={2,3},bases={3,2},grains={4,2,1},pileSpan=.038,bMin=.935,bMax=1.002,def={pile=2,belly=2,tip=2,base=3,grain=4}}, -- 老树四座楼
+    [5] ={piles={2,3},bellies={2,3},tips={1,2,3},bases={2,3},grains={2,4},pileSpan=.040,bMin=.930,bMax=.995, def={pile=2,belly=2,tip=2,base=2,grain=2}}, -- 南疆石狮子头
+    [6] ={piles={1,2},bellies={1,2,3},tips={1,2},bases={1,2},grains={4,2,1},pileSpan=.046,bMin=.900,bMax=.990,def={pile=1,belly=2,tip=1,base=2,grain=4}}, -- 深山马老四
+    [7] ={piles={1,2},bellies={1,2},tips={1,2},bases={1,2},grains={3,1,2},pileSpan=.035,bMin=.895,bMax=.962, def={pile=1,belly=2,tip=1,base=1,grain=3}}, -- 沈阳鸡心
+    [8] ={piles={2,3},bellies={2,3},tips={2,3},bases={2,3},grains={3,2},  pileSpan=.034,bMin=.950,bMax=1.015,def={pile=3,belly=3,tip=2,base=2,grain=3}}, -- 满天星狮子头
+    [9] ={piles={1,2},bellies={2,3},tips={1,2},bases={2,3},grains={4,2,1},pileSpan=.038,bMin=.930,bMax=.992, def={pile=2,belly=2,tip=1,base=3,grain=4}}, -- 麦穗虎头
+    [10]={piles={1,2},bellies={1,2},tips={1,2},bases={2,1},grains={1,4,2},pileSpan=.036,bMin=.892,bMax=.965, def={pile=1,belly=2,tip=1,base=2,grain=1}}, -- 公子帽
+    [11]={piles={3,2},bellies={2,3},tips={3,2},bases={3,2},grains={4,1,2},pileSpan=.030,bMin=.955,bMax=1.018,def={pile=3,belly=3,tip=3,base=3,grain=4}}, -- 秦闷狮子头
+    [12]={piles={1,2},bellies={1,2},tips={1,2},bases={1,2},grains={2,3,4},pileSpan=.044,bMin=.900,bMax=.975, def={pile=2,belly=2,tip=1,base=1,grain=2}}, -- 野生铁核桃
+}
+function S.gene(typ)
+    return S.varietyGenes[typ or 1] or S.varietyGenes[1]
+end
+function S.allows(typ,field,code)
+    local list=S.gene(typ)[field]
+    if not list then return true end
+    for _,v in ipairs(list) do if v==code then return true end end
+    return false
+end
 function S.codes(w)
     -- Free-build previews have explicit traits and never enter a save or a draw.
     if w.previewCodes then return table.unpack(w.previewCodes) end
     local id=w.shapeSeed or w.seed
+    local g=S.gene(w.type)
     local upright=id%10
     local frame=upright<3 and 1 or upright<7 and 2 or 3
-    local tip=1+floor(id/10)%3
-    local base=1+floor(id/30)%3
+    local tip=g.tips[1+floor(id/10)%#g.tips]
+    local base=g.bases[1+floor(id/30)%#g.bases]
     local regular=floor(id/90)%5<2
     local rib=w.shortRib and 2 or w.ribs==4 and (regular and 6 or 5)
         or w.ribs==3 and (regular and 4 or 3) or 1
