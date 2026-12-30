@@ -132,13 +132,38 @@ local function quote(w,r)
     -- 9) Seam thickness (薄棱 0.96 / 中棱 1.0 / 厚棱 1.06 / 厚薄不均 0.90)
     local thickK=(seen.front or seen.base) and tags[10].k or 1.0
 
-    -- 10) Maturity (熟透 1.0 / 夹生 0.42 / 糠籽 0.08) — zero-peek until shell exposed!
+    -- 10) Maturity with strict specimen threshold & strict zero-peek!
+    -- 空壳糠籽 -> ×0 everywhere.
+    -- 夹生嫩果 -> ONLY reaches ×0.12 if clean of fatal flaws AND (>=45mm OR through-to-base 3/4-rib);
+    --            ordinary unripe fruits below threshold drop straight to ×0 (¥0)!
     local ripeK
     if seen.ripe or (r.area or 0)>.01 then
-        ripeK=tags[11].k
+        local ripe=w.ripe or 0
+        if ripe==0 then
+            ripeK=1.0
+        elseif ripe==2 then
+            ripeK=0
+        else
+            -- w.ripe == 1 (夹生): decide strictly from exposed clues (zero peeking at hidden back defect/edge/base!)
+            if seen.bad then
+                ripeK=0
+            else
+                local confirmedMulti=seen.base and not w.shortRib and (w.ribs or 2)>=3
+                local confirmedGiant=edgeKnown and (w.edge or 0)>=45.0
+                if confirmedMulti or confirmedGiant then
+                    ripeK=.12
+                else
+                    local peelDeduct=thickCue and 14.8 or 12.2
+                    local estEdge=max(34,min(51,(w.outer or 53)-peelDeduct))
+                    local multiPossible=(not seen.base and not seen.half) and ((seen.tip or seen.front) and tipRibs>=3 or (not seen.tip and not seen.front and (w.guarantee==2 or w.guarantee==3)))
+                    local giantPossible=(not edgeKnown) and estEdge>=43.8
+                    ripeK=(multiPossible or giantPossible) and .05 or 0
+                end
+            end
+        end
     else
         local g=w.guarantee or 0
-        ripeK=(g==1 or g==2) and .96 or ((w.tint or .5)<.44 and .78 or .91)
+        ripeK=(g==1 or g==2) and .96 or ((w.tint or .5)<.44 and .66 or .89)
     end
 
     -- 11) Defects & strict zero-peek back-side risk discount:
@@ -187,7 +212,7 @@ local function quote(w,r)
     -- furrow pulp to converge the final 10% cleanly to exact w.value at full clear.
     local clarity=area>.001 and min(1,clean/max(.05,area*.78)) or 0
     local fog=.90+.10*clarity
-    local result=max(1,floor(raw*dealerSpread*fog+.5))
+    local result=raw<=0 and 0 or max(1,floor(raw*dealerSpread*fog+.5))
 
     -- When completely rubbed & brushed clean (all zones exposed, back clear or seen),
     -- ensure exact convergence to w.value so there is no rounding drift.
@@ -306,7 +331,7 @@ function R.valid(r)
     if type(r)~="table" or type(r.rows)~="table" or #r.rows~=H+1
         or type(r.seen)~="table" or type(r.events)~="table" or #r.events>3
         or type(r.area)~="number" or r.area<0 or r.area>1.01 or type(r.rev)~="number"
-        or type(r.offer)~="number" or r.offer<1 or r.offer%1~=0 then return false end
+        or type(r.offer)~="number" or r.offer<0 or r.offer%1~=0 then return false end
     if r.clean then
         if type(r.clean)~="table" or #r.clean~=H+1 or type(r.cleanArea)~="number"
             or r.cleanArea<0 or r.cleanArea>1.01 then return false end

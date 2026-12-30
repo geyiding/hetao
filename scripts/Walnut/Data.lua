@@ -136,12 +136,12 @@ local TAG_INFO={
     ["翠绿嫩青皮"]={
         badge="重要权重 · 偏嫩提示",
         what="青皮颜色偏鲜嫩翠绿，说明下树时间偏早，果仁与骨质尚未完全老熟。",
-        tip="较容易开出惨白「夹生嫩果」（贬值近六成）或「黄尖」，无保熟时风险明显偏高。",
+        tip="约四成概率开出夹生或空壳；普通夹生果直接归零无残值，无保熟时务必当心。",
     },
     ["压手"]={
         badge="重要权重 · 饱满利好",
-        what="拿在手里沉甸甸的很有分量，说明果仁饱满、骨质密度高，成熟度通常很稳。",
-        tip="高密度沉手的核桃极少出空壳糠籽，盘玩起来上色与手感也更出众。",
+        what="拿在手里沉甸甸的很有分量，说明果仁饱满、骨质密度高，不会是夹生或空壳。",
+        tip="沉手果熟度极稳，极少踩成熟度大坑，盘玩起来上色与手感也更出众。",
     },
     ["黄绿老熟皮"]={
         badge="常规参考 · 成熟特征",
@@ -160,8 +160,8 @@ local TAG_INFO={
     },
     ["偏轻"]={
         badge="常规参考 · 分量提示",
-        what="相比同外径沉手果略轻一些，可能是皮薄核小，或骨质略松、略早下树。",
-        tip="不像「明显发轻」那么危险，但赌「不保熟」毛果时建议留足安全边际。",
+        what="相比沉手果略轻，既可能是皮薄/中密度熟果，也涵盖了绝大多数未熟透的夹生嫩果。",
+        tip="不是必定不熟，但若叠加「翠绿嫩青皮」与「不保熟」，开出夹生废果（¥0）的风险会明显升高。",
     },
 }
 function D.tagExplain(label)
@@ -197,8 +197,8 @@ function D.huskTags(w)
 end
 function D.grade(w)
     if (w.ripe or 0)==2 then return "空壳糠籽" end
+    if (w.ripe or 0)==1 then return Shape.specimenEligible(w) and "夹生标本" or "夹生废果" end
     if w.defect>0 then return D.faults[w.defect] end
-    if (w.ripe or 0)==1 then return "夹生嫩果" end
     if w.shortRib then return "两棱半" end
     if w.ribs>2 then return Shape.rib[Shape.codes(w)].name end
     local _,f,a=Shape.codes(w)
@@ -238,12 +238,16 @@ function D.tipClue(w)
     return "尖色匀净，露出两道主棱"
 end
 function D.reason(w)
-    if (w.ripe or 0)==2 then return "发育坏死发空发飘，几乎没有盘玩价值" end
-    if w.defect>0 then
-        local base=({"墨斑吃进沟底，背面失色","暗裂穿过主棱，品相大打折扣","尖部未足熟发黄，压了些价","虫从青皮针眼蛀进硬壳，几乎报废"})[w.defect]
-        return (w.ripe or 0)==1 and (base.." · 且为夹生嫩果") or base
+    if (w.ripe or 0)==2 then return "发育坏死内里发空，送人都没人要（无残值）" end
+    if (w.ripe or 0)==1 then
+        if Shape.specimenEligible(w) then
+            return "虽为夹生难盘，但属45mm+大果或通底多棱，留有少量标本残值"
+        end
+        return "普通夹生嫩果未达标本门槛，盘不红易开裂（无残值）"
     end
-    if (w.ripe or 0)==1 then return "下树过早未熟透，骨质疏松发白易裂" end
+    if w.defect>0 then
+        return ({"墨斑吃进沟底，背面失色","暗裂穿过主棱，品相大打折扣","尖部未足熟发黄，压了些价","虫从青皮针眼蛀进硬壳，几乎报废"})[w.defect]
+    end
     if w.shortRib then return "第三道棱断在半腰，算不上整三棱" end
     if w.ribs>2 then return Shape.edgeTrait(w).name.." · "..Shape.rib[Shape.codes(w)].why end
     return w.shapeSeed and w.why or "旧藏保留原价，可查图鉴新估价"
@@ -351,9 +355,10 @@ function D.fruit(s,typ,band,finished)
     w.defect=defect
 
     -- Physical weight reflects bone density, maturity & worm hollowing!
+    -- Unripe / hollow / worm-hollowed walnuts are NEVER marked "压手".
     local weightFactor=(w.ripe==2 and .62) or (defect==4 and .80) or (w.ripe==1 and .86) or 1.0
     local huskWeightFactor=(w.ripe==2 and .76) or (defect==4 and .85) or (w.ripe==1 and .92) or 1.0
-    if defect==4 or w.ripe==2 then heavy=false end
+    if defect==4 or w.ripe>0 then heavy=false end
     w.weight=tenth(((edge/42)^3*range(s,13.8,17.2)+(heavy and 1 or 0))*weightFactor)
     w.grams=round(((w.outer/55)^3*range(s,55,63)+(heavy and 6 or -2))*huskWeightFactor)
 

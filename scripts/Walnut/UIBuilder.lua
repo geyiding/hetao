@@ -398,7 +398,7 @@ local function workbench(app,w,r,cy,y,act)
             (app.cleaning and i==3 or not app.cleaning and (app.radius<.2 and i==1 or app.radius>=.2 and i==2))
         button(key,16+(i-1)*122,ty,114,42,({"细擦","宽擦","刷子"})[i],i==3 and not open and "dull" or chosen and "jade" or "dark")
     end
-    if open then mainAction("takeBid",16,166,act,"转手 "..money(quote),"jade")
+    if open then mainAction("takeBid",16,166,act,quote==0 and "丢弃废果 ¥0" or ("转手 "..money(quote)),quote==0 and "dark" or "jade")
     else mainAction("cut",16,166,act,"一刀开尖","ink") end
     mainAction("strip",193,181,act,"直接全剥","lacquer")
     if app.s.business and not rub and not open then button("stash",93,app.h-49,204,37,"先不开，原封入库","ink",nil,nil,15)
@@ -439,7 +439,7 @@ local function inspect(app,base,r,cy,topY,act)
         local payAmt,payTag,isRefund=D.payout(w)
         local gain=payAmt-w.cost
         local rich=gain>0
-        local title=isRefund and payTag or (rich and (payAmt>=3*w.cost and "一刀暴涨" or "切涨了") or (gain<0 and "切垮了" or "平出"))
+        local title=isRefund and payTag or (payAmt==0 and "彻底切废" or (rich and (payAmt>=3*w.cost and "一刀暴涨" or "切涨了") or (gain<0 and "切垮了" or "平出")))
         P.plaque(92,base+5,206,35,"ink",6)
         text(195,base+22,D.title(w).."  ·  "..D.grade(w),16,gold,nil,"serif",188)
         local amount=app.fx and app.fx.kind~="cash" and app.fx.t or 2
@@ -449,12 +449,12 @@ local function inspect(app,base,r,cy,topY,act)
         else text(195,y+d*1.23,signed(val),33,isRefund and jade or red,nil,"bold") end
         local valLine=isRefund
             and ("实值 "..money(w.value).."   ·   触发"..payTag.."退 "..money(payAmt))
-            or ("买入 "..money(w.cost).."     现在值 "..money(w.value))
-        tagLine(valLine,y+d*2.18,isRefund and jade or white)
+            or (payAmt==0 and ("买入 "..money(w.cost).."     残值 ¥0（无人收货）") or ("买入 "..money(w.cost).."     现在值 "..money(w.value)))
+        tagLine(valLine,y+d*2.18,isRefund and jade or (payAmt==0 and red or white))
         facts(w,y+d*3)
         tagLine(D.reason(w),y+d*4,(rich or isRefund) and jade or red)
         mainAction("keep",16,136,act,s.business and "存入仓库" or "留着配对","dark")
-        mainAction("sellResult",163,211,act,(isRefund and "领退赔  ¥" or "卖出  ¥")..money(payAmt),"lacquer")
+        mainAction("sellResult",163,211,act,isRefund and ("领退赔  ¥"..money(payAmt)) or (payAmt==0 and "丢弃废果 ¥0" or ("卖出  ¥"..money(payAmt))),payAmt==0 and "dark" or "lacquer")
     end
     if s.business then button("guide",74,app.h-48,242,36,"自由试搭  ·  对照核桃图鉴","ink",nil,nil,15) end
 end

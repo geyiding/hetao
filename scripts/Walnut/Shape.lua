@@ -47,9 +47,25 @@ S.flaw={t("无硬伤",1,"没见阴皮、裂、黄尖或虫眼，按原价算。"
     t("黄尖",.64,"核尖发浅，与周围的颜色不同。",3),t("虫眼",.065,"背面可见孔洞，壳体受损。",5)}
 S.maturity={
     t("熟透",1,"下树足熟，骨质瓷实压手，上色稳当。"),
-    t("夹生嫩果",.42,"下树偏早木质未足，壳色惨白发飘，难盘且易裂。"),
-    t("空壳糠籽",.08,"发育坏死内里发空，轻如木炭，基本报废。"),
+    t("夹生废果",0,"下树偏早未达标本门槛（需45mm+大果或通底多棱），送人都不要。"),
+    t("空壳糠籽",0,"发育坏死内里发空，轻如木炭，完全报废无残值。"),
+    t("夹生标本",.12,"虽未熟透难盘，但属45mm+大果或罕见通底多棱，留有少量标本残值。"),
 }
+-- Unripe walnuts ONLY retain small specimen value if they pass a strict threshold:
+-- no fatal flaw (yinpi/crack/wormhole) AND either through-to-base 3/4-rib OR edge >= 45.0mm.
+function S.specimenEligible(w)
+    if not w or (w.ripe or 0)~=1 then return false end
+    local d=w.defect or 0
+    if d==1 or d==2 or d==4 then return false end
+    local throughMulti=(w.ribs or 2)>=3 and not w.shortRib
+    return throughMulti or (w.edge or 0)>=45.0
+end
+function S.maturityTag(w)
+    local ripe=w.ripe or 0
+    if ripe==0 then return S.maturity[1] end
+    if ripe==2 then return S.maturity[3] end
+    return S.specimenEligible(w) and S.maturity[4] or S.maturity[2]
+end
 function S.codes(w)
     -- Free-build previews have explicit traits and never enter a save or a draw.
     if w.previewCodes then return table.unpack(w.previewCodes) end
@@ -69,7 +85,7 @@ function S.traits(w)
     local h=floor(w.height*10+.5)*100
     local z=floor(w.belly*10+.5)*100
     local price=floor(90*1.31^((e-400)/10)+.5)
-    local mat=S.maturity[(w.ripe or 0)+1] or S.maturity[1]
+    local mat=S.maturityTag(w)
     return {S.rib[r],S.frame[f],S.grain[w.pattern],
         S.pile[h<89*e and 3 or h<=97*e and 2 or 1],
         S.belly[z>=98*e and 3 or z>=94*e and 2 or 1],S.tip[a],
@@ -78,6 +94,7 @@ end
 function S.price(tags)
     local n=tags[8].k
     for i,tag in ipairs(tags) do if i~=8 then n=n*tag.k end end
+    if n<=0 then return 0 end
     return math.max(1,floor(n+.5))
 end
 function S.set(w)
