@@ -157,6 +157,7 @@ function Stage.shellPoint(x,y)
     if hit and hit.drawable then return Stage.actors[1].pit:WorldToLocal(hit.position):Normalized() end
 end
 local function upload(r)
+    Rub.repairCapLip(r)
     if Stage.source==r and Stage.revision==r.rev then return end
     for j,row in ipairs(r.rows) do
         local clean=r.clean and r.clean[j] or false

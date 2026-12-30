@@ -34,8 +34,8 @@ local function run(seed,policy)
             assert(G.dispose(s,save))
         end
         assert(not G.dispose(s,false))
+        assert(s.stage~="perk", "perk stage must be removed")
         check()
-        if s.stage=="perk" then assert(G.choose(s,1) and not G.choose(s,1)) end
         if policy=="pair" then
             for j=3,1,-1 do
                 local b=s.shop[j]

@@ -228,19 +228,7 @@ local function help(app)
 end
 function M.draw(app)
     local m,s=app.modal,app.s
-    if s.stage=="perk" then
-        local y=box(app,"学一手",448,false)
-        line(y+98,"开了 "..s.opened.." 颗，挑一招用到本局收摊",soft)
-        for i,index in ipairs(s.offers) do
-            local yy=y+127+(i-1)*99
-            local t=D.perks[index]
-            P.plaque(37,yy,316,85,i==1 and "jade" or "ink",9)
-            text(55,yy+24,t.name,22,gold,"l","serif")
-            text(55,yy+56,t.desc,15,white,"l",nil,269)
-            P.icon("next",331,yy+40,gold)
-            P.hit("skill"..i,37,yy,316,85,"skill",i)
-        end
-    elseif m=="arena" then arena(app)
+    if m=="arena" then arena(app)
     elseif m=="catalog" then catalog(app)
     elseif m=="sealed" then
         local y=box(app,"原封青皮",342,false)

@@ -116,21 +116,11 @@ function G.dispose(s,keep)
     record(s,value-w.cost,D.title(w))
     s.current=nil
     s.stage="market"
-    if not s.business and (s.opened==4 or s.opened==8) and G.total(s)>=60 then
-        local pool={}
-        for i=1,#D.perks do if not s.perks[i] then pool[#pool+1]=i end end
-        for i=1,3 do s.offers[i]=table.remove(pool,1+math.floor(D.rand(s)*#pool)) end
-        s.stage="perk"
-    else refresh(s) end
+    refresh(s)
     return true
 end
 function G.choose(s,i)
-    if s.stage~="perk" or not s.offers[i] then return false end
-    s.perks[s.offers[i]]=true
-    s.offers={}
-    s.stage="market"
-    refresh(s)
-    return true
+    return false
 end
 function G.shuffle(s)
     if s.stage~="market" or G.closed(s) then return false end
@@ -243,10 +233,10 @@ function G.valid(s)
     for _,list in ipairs({s.bag,s.shop,s.stock}) do for _,w in ipairs(list) do if not fruit(w) then return false end end end
     if s.latest and (s.latest.b or not fruit(s.latest)) then return false end
     if s.star and not fruit(s.star) or s.bestWindow and not fruit(s.bestWindow) then return false end
-    if s.business and (s.stage=="end" or s.stage=="perk") then return false end
+    if s.business and s.stage=="end" then return false end
     if s.stage=="end" then return s.cash==s.final and #s.bag==0 end
     if s.stage=="market" then return s.current==nil and #s.stock==(G.closed(s) and 0 or 3) and D.events[s.event]~=nil end
-    if s.stage=="perk" then return #s.offers==3 and (s.opened==4 or s.opened==8) end
+    if s.stage=="perk" then return false end
     return (s.stage=="knife" or s.stage=="window" or s.stage=="clean" and s.current and s.current.rub and s.current.rub.clean or s.stage=="result") and fruit(s.current) and (#s.stock==0 or s.business and #s.stock==3)
 end
 return G

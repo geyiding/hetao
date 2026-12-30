@@ -80,7 +80,7 @@ local function top(app)
             local count=Store.cardCount(app.store.data)
             button("cards",277,50,99,38,"配对卡  "..count,count>0 and "gold" or "ink",nil,nil,15)
         else button("exit",284,50,90,38,"结账离场","ink",nil,nil,15) end
-    elseif s.stage~="end" and s.stage~="perk" then
+    elseif s.stage~="end" then
         text(370,67,(s.business and "经营" or "竞技").." · 第 "..count.." 颗",15,gold,"r","bold",133,255,true)
     end
     if #s.bag>0 and not opening and not app.spec.pair and app.page=="market" then
@@ -263,7 +263,7 @@ local function readings(app,w,open)
             local y=height==93 and 95+18*(i-1) or 98+21*(i-1)
             text(26,y,e.label,14,i==1 and white or soft,"l",nil,140,i==3 and 202 or 255)
             text(217,y,signed(e.delta),14,e.delta>=0 and jade or red,"r","bold",50,i==3 and 202 or 255)
-        elseif i==2 then text(26,119,rub and rub.cleanArea==0 and "用刷子清理后再看细节" or "换个位置再擦，报价还会变",12,soft,"l") end
+        elseif i==2 then text(26,119,rub and rub.cleanArea==0 and "继续擦报价即变，刷净更准" or "换个位置再擦，报价还会变",12,soft,"l") end
     end
 end
 local function workbench(app,w,r,cy,y,act)
@@ -297,13 +297,13 @@ local function workbench(app,w,r,cy,y,act)
         heading("擦青皮",y+3)
         tagLine(D.title(w).."   ·   "..w.skin,y+d*1.14,white)
     end
-    local hint=open and "继续擦可能掉价，拖空白处换一面" or "细擦看局部，宽擦看整片纹路"
-    if open and rub and rub.clean and rub.cleanArea<.0001 then hint="果肉粘在纹沟里，换刷子刷开看"
-    elseif open and rub and rub.seen.half then hint="第三道棱断在半腰，算不上整三棱"
-    elseif open and rub and rub.seen.bad then hint="已见硬伤，摊主重新估了价"
-    elseif open and D.tipRibs(w)>2 and (not rub or rub.seen.tip) then hint="沿棱往下擦，看它能不能通到底" end
+    local hint=open and "继续擦会实时估价，拖空白处换一面" or "细擦看局部，宽擦看整片纹路"
+    if open and rub and rub.seen.half then hint="第三道棱断在半腰，算不上整三棱"
+    elseif open and rub and rub.seen.bad then hint="已见硬伤，摊主压低了报价"
+    elseif open and D.tipRibs(w)>2 and (not rub or rub.seen.tip) then hint="沿棱往下擦，看它能不能通到底"
+    elseif open and rub and rub.clean and rub.cleanArea<.0001 and rub.area>=.25 then hint="大致已估出，换刷子可刷净看清细纹" end
     if app.inspectOnly then hint="拖动果面转看，选工具继续" end
-    if app.cleaning and not app.inspectOnly then hint=open and "在开口处来回刷，刷净后重新估价" or "先用细擦或宽擦开一扇窗" end
+    if app.cleaning and not app.inspectOnly then hint=open and "刷净纹沟残肉，看清品相并定准终价" or "先用细擦或宽擦开一扇窗" end
     tagLine(hint,y+d*2.16,soft)
     local ty=y+d*3.35-20
     for i,key in ipairs({"fine","wide","brush"}) do
@@ -366,6 +366,61 @@ local function inspect(app,base,r,cy,topY,act)
         mainAction("sellResult",163,211,act,"卖出  ¥"..money(w.value),"lacquer")
     end
     if s.business then button("guide",74,app.h-48,242,36,"单只"..Guide.bands[Guide.tier(w)].name.."  ·  对照图鉴","ink",nil,nil,15) end
+end
+local function soldRevealView(app,base,r,cy,topY,act)
+    local rev=app.soldReveal
+    local w=rev.fruit
+    local sold,actual,cost=rev.sold,rev.actual,rev.cost
+    local diff=sold-actual -- >0 表示卖得比实际价值高（赚了老板）；<0 表示卖早/卖飞了
+    local net=sold-cost
+    local y=topY+14
+    local d=(act-y)/5
+
+    P.plaque(92,base+5,206,35,"ink",6)
+    text(195,base+22,D.title(w).."  ·  "..D.grade(w),16,gold,nil,"serif",188)
+
+    local headline,headCol
+    if diff>0 then
+        headline=diff>=60 and "躲过一劫" or "卖在高点"
+        headCol=jade
+    elseif diff<0 then
+        headline=(actual>=sold*1.6 or -diff>=150) and "卖飞大货" or "卖早了点"
+        headCol=red
+    else
+        headline="估价精准"
+        headCol=gold
+    end
+    text(195,y,headline,35,headCol,nil,"brush",320,255,true)
+
+    -- 三栏对照牌：买入 / 转手价 / 老板全剥实际价值
+    local cardY=y+d*.74
+    local cardH=max(56,d*1.58)
+    P.plaque(16,cardY,358,cardH,"board",8)
+    local cols={
+        {"买入成本","¥"..money(cost),white},
+        {"转手成交","¥"..money(sold).." ("..signed(net)..")",net>=0 and jade or red},
+        {"全开实值","¥"..money(actual),actual>sold and red or gold},
+    }
+    for i,item in ipairs(cols) do
+        local cx=16+358*(i-.5)/3
+        text(cx,cardY+cardH*.30,item[1],13,soft,nil,"sans",108)
+        text(cx,cardY+cardH*.70,item[2],i==3 and 19 or 16,item[3],nil,"bold",112)
+        if i<3 then P.line(16+358*i/3,cardY+10,16+358*i/3,cardY+cardH-10,gold,1,68) end
+    end
+
+    local verdict
+    if diff>0 then
+        verdict="老板剥完只值 ¥"..money(actual).."，你比实际多卖了 ¥"..money(diff)
+    elseif diff<0 then
+        verdict="老板全剥实值 ¥"..money(actual).."，比转手价高出 ¥"..money(-diff)
+    else
+        verdict="老板全剥实值 ¥"..money(actual).."，和你的转手价一分不差"
+    end
+    tagLine(verdict,y+d*2.72,diff>=0 and jade or red)
+    facts(w,y+d*3.44)
+    tagLine(D.reason(w).."  ·  拖动可细看全貌",y+d*4.14,soft)
+
+    mainAction("closeReveal",16,358,act,"收钱回摊","jade")
 end
 local function goods(app,base,r,cy,topY,act)
     local shop=app.page=="shop"
@@ -487,8 +542,9 @@ function U.draw(vg,app)
     if s.stage=="end" then endPage(app)
     else
         if s.business then top(app) else Arena.header(app) end
-        if s.stage=="perk" then
-            -- The perk panel owns the screen until one choice is made.
+        if app.soldReveal then
+            soldRevealView(app,base,r,cy,s.business and y or y-5,act)
+            dock(app)
         elseif s.stage=="market" then
             local list=app.page=="shop" and s.shop or s.bag
             local label=app.page=="market" and (G.closed(s) and "市集打烊" or (s.stock[s.selected].stallEvent or s.event)==1 and "今日新货" or D.events[s.stock[s.selected].stallEvent or s.event].name)
@@ -513,12 +569,12 @@ function U.draw(vg,app)
         end
     end
     P.fx(app,cy,r)
-    if app.modal or s.stage=="perk" then
+    if app.modal then
         P.count=0
         Modals.draw(app)
     end
     if app.toast and app.toastTime>0 then
-        local ty=(app.modal or s.stage=="perk") and h*.16 or h*.54
+        local ty=app.modal and h*.16 or h*.54
         P.plaque(31,ty-20,328,40,"ink")
         text(195,ty,app.toast,15,white,nil,"bold",307)
     end

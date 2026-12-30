@@ -24,33 +24,96 @@ local function cleanMap(r,legacy)
         else r.clean[j]=empty end
     end
 end
+local function quote(w,r)
+    local seen=r.seen
+    local gain=0
+    if seen.ls or seen.rs then gain=gain+(w.height/w.edge<.9 and .105 or -.055) end
+    if seen.ls and seen.rs then gain=gain+.035 end
+    if seen.left or seen.right then gain=gain+(w.belly/w.edge>.95 and .09 or -.075) end
+    if seen.left and seen.right then gain=gain+.04 end
+    if seen.base then gain=gain+(w.edge>=44 and .18 or -.04) end
+    if seen.front then gain=gain+(w.ribs>2 and .20 or .055) end
+    if seen.back then gain=gain+.05 end
+    local p=w.cost
+    local base=seen.tip and w.bid or .66*p+.34*w.bid
+    local price=base+p*gain
+    if seen.tip and w.defect==3 then price=min(price,w.bid*.86,.87*w.value+.09*p) end
+    if seen.half then price=min(price,.85*w.value+.12*p,p*.83) end
+    if seen.bad then price=min(price,w.value*.94+.027*p) end
+    -- Rubbing the husk reveals most of the walnut's shape, ribs and major faults.
+    -- Brushing clears the pulp in the furrows to converge the last precision margin.
+    local area=min(1,(r.area or 0)/.87)
+    local clean=min(1,(r.cleanArea or 0)/.87)
+    local a=min(1,area*.85+clean*.15)
+    local est=price*(1-a)+w.value*a
+    local clarity=(r.area or 0)>.001 and min(1,(r.cleanArea or 0)/max(.04,(r.area or 0)*.75)) or 0
+    local fog=.92+.08*clarity
+    return max(1,floor(est*fog+.5))
+end
 local function blank(w,tip)
     local r={rows={},events={},seen={},area=0,offer=tip and w.bid or w.cost,rev=0,cap=tip or false}
     for j=1,H+1 do r.rows[j]=empty end
+    cleanMap(r,tip)
     if tip then
         r.seen.tip=true
-        r.events[1]={label=D.tipClue(w),delta=w.bid-w.cost,key="tip"}
         r.area=.048
+        r.offer=quote(w,r)
+        r.events[1]={label=D.tipClue(w),delta=r.offer-w.cost,key="tip"}
     end
-    cleanMap(r,tip)
     w.rub=r
     return r
 end
-local function roughOffer(w,r)
-    r.offer=max(1,floor(.74*w.cost+.16*w.bid+.5))
-    r.events={{key="pulp",label="残肉遮纹，暂估",delta=r.offer-w.cost}}
-end
 function R.quickTip(w)
     local r=w.rub or blank(w,false)
-    cleanMap(r,true)
-    r.cap,r.rotation,r.area=true,nil,.048
-    roughOffer(w,r)
+    cleanMap(r,false)
+    r.cap,r.rotation,r.area=true,nil,max(r.area or 0,.048)
+    r.seen.tip=true
+    r.offer=quote(w,r)
+    r.events={{key="tip",label=D.tipClue(w),delta=r.offer-w.cost}}
 end
 function R.expose(w,wasTip)
     local r=w.rub or blank(w,wasTip)
     cleanMap(r,true)
     r.rotation=nil
     return r
+end
+function R.repairCapLip(r)
+    if not r or not r.cap or not r.rows then return false end
+    local cols
+    for j=0,H do
+        if sy[j]>.72 and sy[j]<=.89 then
+            local row=r.rows[j+1]
+            for i=0,W-1 do
+                if row:byte(i+1)>=93 then
+                    cols=cols or {}
+                    cols[i]=true
+                end
+            end
+        end
+    end
+    if not cols then return false end
+    local touched=false
+    for j=0,H do
+        if sy[j]>.84 then
+            local prev=r.rows[j+1]
+            local row
+            for i in pairs(cols) do
+                for d=-2,2 do
+                    local c=(i+d)%W
+                    if prev:byte(c+1)<111 then
+                        if not row then row={prev:byte(1,W)} end
+                        row[c+1]=111
+                    end
+                end
+            end
+            if row then
+                r.rows[j+1]=string.char(table.unpack(row))
+                touched=true
+            end
+        end
+    end
+    if touched then r.rev=(r.rev or 0)+1 end
+    return touched
 end
 function R.valid(r)
     if not r then return true end
@@ -95,29 +158,9 @@ local function finding(w,x,y,z)
     if z>.65 then return "back","背面纹路显露" end
     return x<0 and "left" or "right",(x<0 and "左肚" or "右肚").." · "..D.patterns[w.pattern]
 end
-local function quote(w,r)
-    local seen=r.seen
-    local gain=0
-    if seen.ls or seen.rs then gain=gain+(w.height/w.edge<.9 and .105 or -.055) end
-    if seen.ls and seen.rs then gain=gain+.035 end
-    if seen.left or seen.right then gain=gain+(w.belly/w.edge>.95 and .09 or -.075) end
-    if seen.left and seen.right then gain=gain+.04 end
-    if seen.base then gain=gain+(w.edge>=44 and .18 or -.04) end
-    if seen.front then gain=gain+(w.ribs>2 and .20 or .055) end
-    if seen.back then gain=gain+.05 end
-    local p=w.cost
-    local base=seen.tip and w.bid or .66*p+.34*w.bid
-    local price=base+p*gain
-    if seen.tip and w.defect==3 then price=min(price,w.bid*.86,.87*w.value+.09*p) end
-    if seen.half then price=min(price,.85*w.value+.12*p,p*.83) end
-    if seen.bad then price=min(price,w.value*.94+.027*p) end
-    -- When most of the shell is visible the information premium disappears.
-    local a=min(1,r.cleanArea/.87)
-    return max(1,floor(price*(1-a)+w.value*a+.5))
-end
 local function record(w,r,key,label)
     local previous=r.offer
-    local first=not r.seen[key]
+    local first=key and not r.seen[key] or false
     if first and (key=="ls" or key=="rs") then
         if r.seen.ls or r.seen.rs then label="两肩高低相称"
         else label=(key=="ls" and "左肩" or "右肩")..(w.height/w.edge<.9 and "丰满，桩矮" or "偏高") end
@@ -125,11 +168,20 @@ local function record(w,r,key,label)
         if r.seen.left or r.seen.right then label="两肚纹路相合"
         else label=(w.belly/w.edge>.95 and "肚饱满" or "肚偏窄").." · "..D.patterns[w.pattern] end
     end
-    r.seen[key]=true
+    if key then r.seen[key]=true end
     r.offer=quote(w,r)
     local delta=r.offer-previous
     local list=r.events
     if delta==0 and #list>0 then return false end
+    if not key then
+        if list[1] and list[1].key=="clarity" then
+            list[1].delta=list[1].delta+delta
+        else
+            table.insert(list,1,{key="clarity",label=label or "刷净沟纹，看清品相",delta=delta})
+            list[4]=nil
+        end
+        return true
+    end
     if list[1] and (not first or list[1].key==key) then
         list[1].delta=list[1].delta+delta
     else
@@ -137,6 +189,33 @@ local function record(w,r,key,label)
         list[4]=nil
     end
     return true
+end
+-- When the transverse tip cut is present and surrounding husk (sy > 0.72) is
+-- rubbed away, collapse the detached white flesh lip above those longitudes so
+-- no floating ring can remain on top of the walnut.
+local function clearCapLip(r,cols)
+    if not r.cap then return false end
+    local touched=false
+    for j=0,H do
+        if sy[j]>.84 then
+            local prev=r.rows[j+1]
+            local row
+            for i in pairs(cols) do
+                for d=-2,2 do
+                    local c=(i+d)%W
+                    if prev:byte(c+1)<111 then
+                        if not row then row={prev:byte(1,W)} end
+                        row[c+1]=111
+                    end
+                end
+            end
+            if row then
+                r.rows[j+1]=string.char(table.unpack(row))
+                touched=true
+            end
+        end
+    end
+    return touched
 end
 -- A pass can touch a texel many times as input is interpolated. Only its
 -- strongest contact counts. Start a new pass after a real change of direction.
@@ -169,45 +248,50 @@ function R.stamp(s,x,y,z,radius,depth,brushing,pass)
     local added,changed,effort=0,false,0
     local key,label,priority,damage,half
     local scores={bad=6,half=5,tip=4,front=3,base=2}
+    local lipCols
     for j=low,high do
         local prev=target[j+1]
         local row
         local cap=r.cap and sy[j]>.89
-        if brushing or not cap then
-            -- Restrict longitude to the arc under the brush, including seam wrap.
-            local span=ring[j]*horizontal
-            local first,last=0,W-1
-            if span>1e-7 then
-                local bound=(outer-y*sy[j])/span
-                if bound>=1 then last=-1
-                elseif bound> -1 then
-                    local half=math.acos(bound)*W/(2*pi)
-                    first=math.ceil(longitude-half)
-                    last=math.min(first+W-1,floor(longitude+half))
-                end
+        -- Restrict longitude to the arc under the brush, including seam wrap.
+        local span=ring[j]*horizontal
+        local first,last=0,W-1
+        if span>1e-7 then
+            local bound=(outer-y*sy[j])/span
+            if bound>=1 then last=-1
+            elseif bound> -1 then
+                local halfArc=math.acos(bound)*W/(2*pi)
+                first=math.ceil(longitude-halfArc)
+                last=math.min(first+W-1,floor(longitude+halfArc))
             end
-            for column=first,last do
-                local i=column%W
-                local dot=y*sy[j]+ring[j]*(x*sx[i]+z*sz[i])
-                if dot>outer and (not brushing or full or cap or r.rows[j+1]:byte(i+1)>=93) then
-                    local strength=floor(min(1,(dot-outer)/range)*depth+.5)
-                    local old=prev:byte(i+1)-48
-                    if brushing then
-                        if pass then
-                            local cell=j*W+i
-                            local prior=pass[cell] or 0
-                            if strength>prior then pass[cell]=strength end
-                            strength=max(0,strength-prior)
-                        end
-                        strength=min(63,old+strength)
-                        effort=effort+(strength-old)*ring[j]
+        end
+        for column=first,last do
+            local i=column%W
+            local dot=y*sy[j]+ring[j]*(x*sx[i]+z*sz[i])
+            if dot>outer and (not brushing or full or cap or r.rows[j+1]:byte(i+1)>=93) then
+                local strength=floor(min(1,(dot-outer)/range)*depth+.5)
+                local old=prev:byte(i+1)-48
+                if brushing then
+                    if pass then
+                        local cell=j*W+i
+                        local prior=pass[cell] or 0
+                        if strength>prior then pass[cell]=strength end
+                        strength=max(0,strength-prior)
                     end
-                    if strength>old then
-                        if not row then row={prev:byte(1,W)} end
-                        row[i+1]=48+strength
-                        if old<45 and strength>=45 then
+                    strength=min(63,old+strength)
+                    effort=effort+(strength-old)*ring[j]
+                end
+                if strength>old then
+                    if not row then row={prev:byte(1,W)} end
+                    row[i+1]=48+strength
+                    if not brushing and r.cap and sy[j]>.72 and strength>=45 then
+                        lipCols=lipCols or {}
+                        lipCols[i]=true
+                    end
+                    if old<45 and strength>=45 then
+                        if brushing or not cap then
                             added=added+ring[j]
-                            if brushing and not full then
+                            if not full then
                                 local k,v=finding(w,sx[i]*ring[j],sy[j],sz[i]*ring[j])
                                 local rank=(scores[k] or 1)+(r.seen[k] and 0 or 8)+dot*.5
                                 if not priority or rank>priority then key,label,priority=k,v,rank end
@@ -223,6 +307,7 @@ function R.stamp(s,x,y,z,radius,depth,brushing,pass)
             changed=true
         end
     end
+    if lipCols and clearCapLip(r,lipCols) then changed=true end
     if not changed then return false end
     if brushing then r.effort=min(1,(r.effort or r.cleanArea)+effort/(63*total)) end
     r.rev=r.rev+1
@@ -230,18 +315,21 @@ function R.stamp(s,x,y,z,radius,depth,brushing,pass)
     if added>0 then
         if not brushing then
             r.area=min(1,r.area+added/total)
-            if s.stage=="knife" then
-                s.stage="window"
-                roughOffer(w,r)
-                return true,true
-            end
-            return true,false
+            if s.stage=="knife" then s.stage="window" end
+            if damage and not r.seen.bad then key,label="bad",damage
+            elseif half and not r.seen.half then key,label="half",half end
+            reported=record(w,r,key,label)
+            return true,reported
         end
         r.cleanArea=min(1,r.cleanArea+added/total)
         if full then return true,false end
         if damage and not r.seen.bad then key,label="bad",damage
         elseif half and not r.seen.half then key,label="half",half end
-        reported=record(w,r,key,label)
+        if key and not r.seen[key] then
+            reported=record(w,r,key,label)
+        else
+            reported=record(w,r,nil,"刷净沟纹，看清品相")
+        end
     end
     return true,reported
 end

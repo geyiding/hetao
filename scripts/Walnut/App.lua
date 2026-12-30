@@ -35,6 +35,7 @@ end
 function App:resetView()
     if self.bench then Bench.cancel(self) self.bench=nil end
     self.down=nil
+    self.soldReveal=nil
     self.yaw,self.tilt,self.velocity=0,15,0
     self.spin,self.grabYaw,self.grabTilt=nil,nil,nil
     self.inspectOnly=false
@@ -118,7 +119,7 @@ function App:act(k,i)
         self:pose()
         Audio.play("tap")
         return
-    elseif k=="guide" and s.stage~="perk" then
+    elseif k=="guide" then
         self.guide=Guide.open(self)
         self:pose()
         cue="slide"
@@ -207,31 +208,37 @@ function App:act(k,i)
             self.fx.pitch=theta
             changed=true cue="peel"
         end
+    elseif k=="closeReveal" then
+        self.soldReveal=nil
+        self:resetView()
+        cue="tap"
     elseif k=="takeBid" or k=="keep" or k=="sellResult" then
         local keep=k=="keep"
+        local wasWindow=(k=="takeBid" and s.stage=="window")
+        local soldFruit=wasWindow and s.current or nil
+        local dealPrice=soldFruit and G.offer(soldFruit) or 0
         if G.dispose(s,keep) then
             self:go("market")
             if keep then
                 cue="pick"
                 local found=false
                 for _,w in ipairs(s.shop) do if G.bestMatch(s,w) then found=true break end end
-                if s.stage~="perk" then self:message(found and "成品摊有能配对的，去比一比" or s.business and "已存入仓库" or "已收入核桃匣") end
+                self:message(found and "成品摊有能配对的，去比一比" or s.business and "已存入仓库" or "已收入核桃匣")
+            elseif wasWindow and soldFruit then
+                -- Unstripped resale: immediately reveal what the boss peeled open.
+                self.soldReveal={fruit=soldFruit,sold=dealPrice,cost=soldFruit.cost,actual=soldFruit.value,at=self.clock}
+                local dodged=dealPrice>soldFruit.value
+                local missed=soldFruit.value>=dealPrice*1.5 or soldFruit.value-dealPrice>=150
+                cue=dodged and "ding" or missed and "drop" or "cash"
+                self:startFx(dodged and "win" or missed and "loss" or "cash",.28)
             else
                 cue="cash"
-                if s.stage~="perk" then self:startFx("cash",.25) end
+                self:startFx("cash",.25)
             end
-            if s.stage=="perk" then self.fx=nil end
             changed=true self.lock=.28
         end
     elseif k=="shuffle" then
         if G.shuffle(s) then self:resetView() cue="slide" changed=true end
-    elseif k=="skill" then
-        local perk=s.offers[i]
-        if G.choose(s,i) then
-            self:go("market")
-            self:message("学会了「"..D.perks[perk].name.."」")
-            changed=true cue="ding" self.lock=.25
-        end
     elseif k=="toBusiness" or k=="toWarehouse" then
         self:saveRub()
         self:switchMode(st.data.business)
@@ -396,7 +403,7 @@ function App:pointer(phase,x,y,id)
             return
         end
         local b=self:pick(x,y)
-        if not b and not self.modal and not self.guide and self.s.stage~="market" and self.s.stage~="end" and self.s.stage~="perk" then
+        if not b and not self.modal and not self.guide and (self.soldReveal or (self.s.stage~="market" and self.s.stage~="end")) then
             b={id="fruit"}
         end
         if not b then return end
@@ -407,7 +414,7 @@ function App:pointer(phase,x,y,id)
         self.down={id=b.id,key=b.action,param=b.param,x=x,y=y,lx=x,ly=y,pid=id,dist=0}
         if b.id=="bareHold" then self.rawHold=true return end
         if self.bench then Bench.down(self,self.down,x,y) return end
-        local contact=b.id=="fruit" and (self.s.stage=="knife" or self.s.stage=="window" or self.s.stage=="clean") and Stage.contact(x,y,true)
+        local contact=not self.soldReveal and b.id=="fruit" and (self.s.stage=="knife" or self.s.stage=="window" or self.s.stage=="clean") and Stage.contact(x,y,true)
         if contact then
             self.down.rub=true
             self.down.wash=self.cleaning or self.s.stage=="clean"
@@ -576,7 +583,13 @@ function App:pose()
     local light,lift,dx=0,0,0
     local zoom=1-.065*math.exp(-t*14)
     local sweep
-    if s.stage=="end" or (s.stage=="market" and self.page=="market" and #s.stock==0) or s.stage=="perk" then
+    if self.soldReveal then
+        f=self.soldReveal.fruit
+        kind="bare"
+        local endYaw=(f.defect==1 or f.defect==2 or f.defect==4) and 165 or 28
+        local age=min(1,max(0,(self.clock-self.soldReveal.at)/.7))
+        yaw=yaw+endYaw*(1-(1-age)^3)
+    elseif s.stage=="end" or (s.stage=="market" and self.page=="market" and #s.stock==0) then
         local star=s.star or s.bestWindow
         if star then f,other=star.a or star,star.b end
         kind=s.star and "bare" or "window"
@@ -659,7 +672,7 @@ function App:pose()
     spec.fruit,spec.left,spec.right,spec.pair=f,left,right,other
     spec.kind,spec.t,spec.yaw,spec.tilt=kind,elapsed,yaw,tilt
     spec.dx,spec.light,spec.lift,spec.zoom,spec.sweep=dx,light,lift,zoom,sweep
-    spec.patina=self.rawHold and "raw" or s.stage=="result" and "wet" or self.patina
+    spec.patina=self.rawHold and "raw" or (s.stage=="result" or self.soldReveal) and "wet" or self.patina
     Stage.show(spec)
 end
 return App

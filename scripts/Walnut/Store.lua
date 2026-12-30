@@ -22,11 +22,34 @@ local function check(raw)
     return sum
 end
 local function path(self,n) return "walnut_run_v2_"..self.uid.."_"..n..".json" end
+local function migrateLegacyPerk(d)
+    -- Old saves may have been paused on the removed "学一手" perk modal.
+    -- Recover them cleanly back to the market so players never lose progress.
+    local D=require("Walnut/Data")
+    for _,s in ipairs({d.run,d.business}) do
+        if type(s)=="table" then
+            if type(s.perks)=="table" then
+                for i=1,#s.perks do s.perks[i]=false end
+            end
+            if s.stage=="perk" then
+                s.stage="market"
+                s.offers={}
+                s.current=nil
+                if not G.closed(s) and (#(s.stock or {})==0) then
+                    s.stock=D.basket(s)
+                    s.selected=1
+                end
+                if #(s.shop or {})==0 then s.shop=D.shop(s) end
+            end
+        end
+    end
+end
 local function unpackSave(self,raw)
     local x=cjson.decode(raw)
     assert((x.v==2 or x.v==3) and x.uid==self.uid and x.rev>0 and x.rev%1==0)
     assert(check(x.payload..x.uid..tostring(math.floor(x.rev)))==x.check)
     local d=cjson.decode(x.payload)
+    migrateLegacyPerk(d)
     assert(G.valid(d.run) and type(d.best)=="number" and d.best>=0 and d.best<=2147483647 and d.best==math.floor(d.best))
     assert(type(d.prefs)=="table" and type(d.games)=="number" and type(d.history)=="table")
     if x.v==3 then assert(M.valid(d)) end
