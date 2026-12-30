@@ -58,7 +58,7 @@ function Start()
     app:pose()
     SubscribeToEvent("Update","WalnutUpdate")
     SubscribeToEvent("InputFocus","WalnutFocus")
-    if app.store.data.best>0 then app.rank:sync(false) end
+    app.rank:sync(false)
     print("[Walnut] ready")
 end
 function WalnutUpdate(_,ev)
@@ -71,6 +71,7 @@ function WalnutUpdate(_,ev)
         nextApp.surround=app.surround
         nextApp.surround.owner=nextApp
         app=nextApp
+        app.rank:sync(false)
         Audio.prefs=app.store.data.prefs
         Audio.refresh()
         layout(true)
@@ -84,6 +85,7 @@ function WalnutFocus(_,ev)
     app:cancelPointer()
     Audio.refresh()
     if not focus and app.store.dirty then app.store:commit() end
+    if focus then app.rank:sync(app.modal=="rank" and app.boardTab~="local") end
 end
 function Stop()
     if app then app:cancelPointer() end

@@ -14,6 +14,16 @@ for j=0,H do
     total=total+W*ring[j]
 end
 local empty=string.rep("0",W)
+local function cleanMap(r,legacy)
+    if r.clean then return end
+    r.clean={}
+    r.cleanArea=legacy and r.area or 0
+    for j=1,H+1 do
+        if legacy and r.cap and sy[j-1]>.89 then r.clean[j]=string.rep("o",W)
+        elseif legacy then r.clean[j]=r.rows[j]:gsub(".",function(c) return c:byte()>=93 and "o" or "0" end)
+        else r.clean[j]=empty end
+    end
+end
 local function blank(w,tip)
     local r={rows={},events={},seen={},area=0,offer=tip and w.bid or w.cost,rev=0,cap=tip or false}
     for j=1,H+1 do r.rows[j]=empty end
@@ -22,18 +32,25 @@ local function blank(w,tip)
         r.events[1]={label=D.tipClue(w),delta=w.bid-w.cost,key="tip"}
         r.area=.048
     end
+    cleanMap(r,tip)
     w.rub=r
     return r
 end
+local function roughOffer(w,r)
+    r.offer=max(1,floor(.74*w.cost+.16*w.bid+.5))
+    r.events={{key="pulp",label="残肉遮纹，暂估",delta=r.offer-w.cost}}
+end
 function R.quickTip(w)
-    if not w.rub then return end
-    local r=w.rub
-    r.cap=true
+    local r=w.rub or blank(w,false)
+    cleanMap(r,true)
+    r.cap,r.rotation,r.area=true,nil,.048
+    roughOffer(w,r)
+end
+function R.expose(w,wasTip)
+    local r=w.rub or blank(w,wasTip)
+    cleanMap(r,true)
     r.rotation=nil
-    r.seen.tip=true
-    r.offer=w.bid
-    r.area=.048
-    r.events={{key="tip",label=D.tipClue(w),delta=w.bid-w.cost}}
+    return r
 end
 function R.valid(r)
     if not r then return true end
@@ -41,6 +58,13 @@ function R.valid(r)
         or type(r.seen)~="table" or type(r.events)~="table" or #r.events>3
         or type(r.area)~="number" or r.area<0 or r.area>1.01 or type(r.rev)~="number"
         or type(r.offer)~="number" or r.offer<1 or r.offer%1~=0 then return false end
+    if r.clean then
+        if type(r.clean)~="table" or #r.clean~=H+1 or type(r.cleanArea)~="number"
+            or r.cleanArea<0 or r.cleanArea>1.01 then return false end
+        for _,row in ipairs(r.clean) do
+            if type(row)~="string" or #row~=W or row:find("[^0-o]") then return false end
+        end
+    end
     if r.rotation then
         if type(r.rotation)~="table" or #r.rotation~=4 then return false end
         local length=0
@@ -88,7 +112,7 @@ local function quote(w,r)
     if seen.half then price=min(price,.85*w.value+.12*p,p*.83) end
     if seen.bad then price=min(price,w.value*.94+.027*p) end
     -- When most of the shell is visible the information premium disappears.
-    local a=min(1,r.area/.87)
+    local a=min(1,r.cleanArea/.87)
     return max(1,floor(price*(1-a)+w.value*a+.5))
 end
 local function record(w,r,key,label)
@@ -114,52 +138,107 @@ local function record(w,r,key,label)
     end
     return true
 end
-function R.stamp(s,x,y,z,radius,depth)
-    if not (s.stage=="knife" or s.stage=="window") then return false end
+-- A pass can touch a texel many times as input is interpolated. Only its
+-- strongest contact counts. Start a new pass after a real change of direction.
+function R.stroke(d,x,y)
+    if not d.pass then d.pass={} d.px,d.py=d.x,d.y end
+    local dx,dy=x-d.px,y-d.py
+    local len=math.sqrt(dx*dx+dy*dy)
+    if len>=9 then
+        dx,dy=dx/len,dy/len
+        if d.ux and dx*d.ux+dy*d.uy<-.35 then d.pass={} end
+        d.ux,d.uy,d.px,d.py=dx,dy,x,y
+    end
+    return d.pass
+end
+function R.stamp(s,x,y,z,radius,depth,brushing,pass)
+    local full=s.stage=="clean"
+    if not (s.stage=="knife" or s.stage=="window" or full and brushing) then return false end
+    if brushing and s.stage=="knife" then return false end
     local w=s.current
     local r=w.rub or blank(w,s.stage=="window")
+    cleanMap(r,true)
+    local target=brushing and r.clean or r.rows
     local latitude=math.asin(max(-1,min(1,y)))
     local low=max(0,floor((latitude-radius)*H/pi+H*.5))
     local high=min(H,math.ceil((latitude+radius)*H/pi+H*.5))
     local outer=cos(radius)
+    local longitude=math.atan(x,-z)*W/(2*pi)
+    local horizontal=math.sqrt(x*x+z*z)
     local range=cos(radius*.56)-outer
-    local added,changed=0,false
+    local added,changed,effort=0,false,0
     local key,label,priority,damage,half
     local scores={bad=6,half=5,tip=4,front=3,base=2}
     for j=low,high do
-        local prev=r.rows[j+1]
+        local prev=target[j+1]
         local row
-        if not (r.cap and sy[j]>.89) then
-            for i=0,W-1 do
+        local cap=r.cap and sy[j]>.89
+        if brushing or not cap then
+            -- Restrict longitude to the arc under the brush, including seam wrap.
+            local span=ring[j]*horizontal
+            local first,last=0,W-1
+            if span>1e-7 then
+                local bound=(outer-y*sy[j])/span
+                if bound>=1 then last=-1
+                elseif bound> -1 then
+                    local half=math.acos(bound)*W/(2*pi)
+                    first=math.ceil(longitude-half)
+                    last=math.min(first+W-1,floor(longitude+half))
+                end
+            end
+            for column=first,last do
+                local i=column%W
                 local dot=y*sy[j]+ring[j]*(x*sx[i]+z*sz[i])
-                if dot>outer then
+                if dot>outer and (not brushing or full or cap or r.rows[j+1]:byte(i+1)>=93) then
                     local strength=floor(min(1,(dot-outer)/range)*depth+.5)
                     local old=prev:byte(i+1)-48
+                    if brushing then
+                        if pass then
+                            local cell=j*W+i
+                            local prior=pass[cell] or 0
+                            if strength>prior then pass[cell]=strength end
+                            strength=max(0,strength-prior)
+                        end
+                        strength=min(63,old+strength)
+                        effort=effort+(strength-old)*ring[j]
+                    end
                     if strength>old then
                         if not row then row={prev:byte(1,W)} end
                         row[i+1]=48+strength
                         if old<45 and strength>=45 then
                             added=added+ring[j]
-                            local k,v=finding(w,sx[i]*ring[j],sy[j],sz[i]*ring[j])
-                            local rank=(scores[k] or 1)+(r.seen[k] and 0 or 8)+dot*.5
-                            if not priority or rank>priority then key,label,priority=k,v,rank end
-                            if k=="bad" then damage=v elseif k=="half" then half=v end
+                            if brushing and not full then
+                                local k,v=finding(w,sx[i]*ring[j],sy[j],sz[i]*ring[j])
+                                local rank=(scores[k] or 1)+(r.seen[k] and 0 or 8)+dot*.5
+                                if not priority or rank>priority then key,label,priority=k,v,rank end
+                                if k=="bad" then damage=v elseif k=="half" then half=v end
+                            end
                         end
                     end
                 end
             end
         end
         if row then
-            r.rows[j+1]=string.char(table.unpack(row))
+            target[j+1]=string.char(table.unpack(row))
             changed=true
         end
     end
     if not changed then return false end
+    if brushing then r.effort=min(1,(r.effort or r.cleanArea)+effort/(63*total)) end
     r.rev=r.rev+1
     local reported=false
     if added>0 then
-        r.area=min(1,r.area+added/total)
-        s.stage="window"
+        if not brushing then
+            r.area=min(1,r.area+added/total)
+            if s.stage=="knife" then
+                s.stage="window"
+                roughOffer(w,r)
+                return true,true
+            end
+            return true,false
+        end
+        r.cleanArea=min(1,r.cleanArea+added/total)
+        if full then return true,false end
         if damage and not r.seen.bad then key,label="bad",damage
         elseif half and not r.seen.half then key,label="half",half end
         reported=record(w,r,key,label)

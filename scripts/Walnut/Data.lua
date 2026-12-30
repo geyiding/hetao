@@ -1,5 +1,6 @@
 -- 价格为游戏内摊市报价。三围为干果边、肚、高，单位毫米。
 local D = {}
+local Shape=require("Walnut/Shape")
 local abs, floor, max, min = math.abs, math.floor, math.max, math.min
 D.varieties = {
     {name="白狮子头", short="白狮子", origin="河北涞水",price=72, edge=40.8,pile=.87, risk=.21, note="矮桩宽边讨喜，尖上容易泛黄"},
@@ -14,19 +15,20 @@ D.perks={
     {name="好口才",desc="开窗转手时，摊主多出两成"},
     {name="老行家",desc="选果时能多看一条内里的线索"},
     {name="牵红线",desc="之后配成的对子再涨两成"},
-    {name="留后手",desc="以后剥完至少值买价的四成"},
-    {name="追大货",desc="剥完值三倍以上，再涨三成"},
+    {name="留后手",desc="以后开窗报价至少是买价的四成"},
+    {name="追大货",desc="以后高价青皮买入时便宜一成半"},
 }
 D.events={
     {name="开市",desc="挑青皮，开窗后能卖也能继续剥"},
     {name="老树专场",desc="这批青皮更容易开出三棱、四棱"},
     {name="雨后到货",desc="青皮打了折，也更容易出阴皮"},
-    {name="大户收果",desc="边宽满 45 毫米，完好单只多卖三成"},
+    {name="大户收果",desc="边宽满 45 毫米，完好果开窗多报三成"},
     {name="抢青皮",desc="这摊的开窗回收价比平时高两成"},
     {name="同树一筐",desc="这筐同品种，挑一颗给手里的配对"},
 }
 D.faults={"背面阴皮","背面暗裂","黄尖","虫眼"}
-D.patterns={"流水纹","疙瘩纹","密纹","龙筋纹"}
+D.patterns={}
+for i,tag in ipairs(Shape.grain) do D.patterns[i]=tag.name end
 function D.rand(s)
     s.seed=s.seed*48271%2147483647
     return s.seed/2147483647
@@ -35,16 +37,16 @@ local function range(s,a,b) return a+(b-a)*D.rand(s) end
 local function int(s,a,b) return floor(range(s,a,b+1)) end
 local function tenth(x) return floor(x*10+.5)*.1 end
 local function round(x) return floor(x+.5) end
-local function chance(s,p) return D.rand(s)<p end
 local function clamp(x,lo,hi) return min(hi,max(lo,x)) end
+local function chance(s,p) return D.rand(s)<p end
 function D.title(w) return D.varieties[w.type].name end
 function D.tipRibs(w) return w.shortRib and 3 or w.ribs end
 function D.grade(w)
     if w.defect>0 then return D.faults[w.defect] end
     if w.shortRib then return "两棱半" end
-    if w.ribs==4 then return "四棱奇珍" end
-    if w.ribs==3 then return "三棱异形" end
-    return w.grade
+    if w.ribs>2 then return Shape.rib[Shape.codes(w)].name end
+    local _,f,a=Shape.codes(w)
+    return Shape.frame[f].name.."·"..Shape.tip[a].name
 end
 function D.validForPair(w) return w and not w.b and (w.defect==0 or w.defect==3) end
 -- The cut exposes the blossom end only. Derive the description even for an
@@ -58,15 +60,15 @@ end
 function D.reason(w)
     if w.defect>0 then return ({"墨斑吃进沟底，背面失色","暗裂穿过主棱，品相大打折扣","尖部色浅，压了些价","虫眼蛀进壳里，几乎没人要"})[w.defect] end
     if w.shortRib then return "第三道棱断在半腰，算不上整三棱" end
-    if w.ribs>2 then return w.ribs.." 条主棱，异形完好难得一见" end
-    return w.why
+    if w.ribs>2 then return Shape.edgeTrait(w).name.." · "..Shape.rib[Shape.codes(w)].why end
+    return w.shapeSeed and w.why or "旧藏保留原价，可查图鉴新估价"
 end
 -- Green flags are statistical evidence, never a reroll. The inside, the offer and the price
 -- are all fixed when this basket arrives. Reopening a save or looking from another angle is safe.
 function D.fruit(s,typ,band,finished)
     local v=D.varieties[typ]
     local high=band==3
-    local level=floor(s.opened/4)
+    local level=min(2,floor(s.opened/4))
     local event=finished and 0 or s.event
     local scale=band==1 and 1 or band==2 and 1+level*.21 or 1+level*.66
     local nominal=v.price*scale
@@ -76,7 +78,7 @@ function D.fruit(s,typ,band,finished)
     local bulge=chance(s,.24)
     local thick=chance(s,heavy and .17 or .33)
     local edgeRoll=range(s,-3.7,3.9)+range(s,-1.6,1.6)+(heavy and .55 or -.16)
-    local edge=v.edge+edgeRoll-(thick and 1.35 or 0)
+    local edge=v.edge+edgeRoll-(thick and 1.35 or 0)+(high and 1.4+level*.6 or band==1 and -3.55 or 0)
     local form=range(s,-.066,.070)
     w.edge=tenth(edge)
     w.belly=tenth(edge*range(s,.90,1.005))
@@ -99,42 +101,20 @@ function D.fruit(s,typ,band,finished)
     -- A partial third rib can be mistaken for a full one through the small opening.
     -- This draw uses the specimen seed, leaving the existing market sequence intact.
     if not finished and w.ribs==2 and w.defect==0 and w.seed%41==0 then w.shortRib=true end
-    local quality=D.rand(s)+.022*(edge-v.edge)+(heavy and .027 or -.012)
-    local multiple
-    if quality<.29 then
-        w.grade="普品" w.why=thick and "厚皮藏小核，实际尺寸吃亏" or "纹浅肉少，桩形普通"
-        multiple=range(s,.36,.73)
-    elseif quality<.68 then
-        w.grade="正品" w.why="主棱周正，皮色匀净"
-        multiple=range(s,.83,1.19)
-    elseif quality<.91 then
-        w.grade="上品" w.why=form<0 and "桩矮肚饱，主棱宽厚" or "骨质扎实，两肩饱满"
-        multiple=range(s,1.34,2.08)
-    elseif quality<1.005 then
-        w.grade="精品" w.why="沟深肉厚，满尖满底"
-        multiple=range(s,2.35,high and 4.7 or 3.3)
-    else
-        w.grade="藏家级" w.why="大尺寸配上好皮质，藏家抢着收"
-        multiple=range(s,high and 5.3 or 3.1,high and 8.2 or 4.5)
-    end
-    local damage=({.16,.10,.64,.065})[w.defect] or 1
-    if w.ribs>2 then multiple=max(multiple,1.08)*(w.ribs==4 and 6.0 or 3.25) end
-    if event==4 and edge>=45 and w.defect==0 then multiple=multiple*1.3 end
-    local sticker=nominal*range(s,.89,1.13)*(marks and .93 or 1)*(heavy and 1.045 or 1)*(bulge and 1.06 or 1)
-    w.cost=round(sticker*(event==3 and .85 or 1)*(s.perks[1] and .9 or 1))
-    w.value=max(3,round(nominal*multiple*damage))
+    Shape.set(w)
+    -- Seller prices use visible husk size/weight; their markup never changes the
+    -- appraisal. Both the player and the reference book use Shape.price.
+    local sticker=(high and .77 or 1.2)*nominal^0.64 * (150*1.24^(w.outer-54))^.36
+    sticker=sticker*range(s,.89,1.13)*(marks and .93 or 1)*(heavy and 1.045 or 1)*(bulge and 1.06 or 1)
+    w.cost=round(sticker*(event==3 and .85 or 1)*(s.perks[1] and .9 or 1)*(high and s.perks[6] and .85 or 1))
     w.clue=(heavy and "压手" or "偏轻").."，"..(bulge and "侧面鼓棱" or form<0 and "底宽桩矮" or "两肩饱满")
     w.skin=marks and "皮上有黑斑" or thick and "果皮发硬" or w.tint>.56 and "黄绿熟皮" or "青皮紧实"
     w.insight=(thick and "皮厚，内核可能偏小" or marks and "斑在背面，提防阴皮" or D.tipRibs(w)>2 and "侧棱走向少见" or heavy and "骨质有分量" or "肚量偏小")
-    -- The offer is fixed before the cut. Only the tip is exposed.
-    local signal=.62*min(2.8,multiple)+range(s,-.44,.49)+(w.defect==3 and -.2 or 0)
-    if D.tipRibs(w)>2 then signal=max(signal,1.12)+.42 end
+    local signal=range(s,.57,1.15)+(D.tipRibs(w)>2 and .55 or 0)+(w.defect==3 and -.23 or 0)
     w.chase=chance(s,.17)
-    w.bid=round(nominal*clamp(.45+.44*signal,.34,1.86)*(w.chase and 1.48 or 1)*(event==5 and 1.2 or 1)*(s.perks[2] and 1.2 or 1))
-    if not finished then
-        if s.perks[5] then w.value=max(w.value,round(w.cost*.4)) end
-        if s.perks[6] and w.value>=3*w.cost then w.value=round(w.value*1.3) end
-    end
+    if event==4 and w.edge>=45 and w.defect==0 then signal=signal*1.3 end
+    w.bid=round(sticker*signal*(w.chase and 1.25 or 1)*(event==5 and 1.2 or 1)*(s.perks[2] and 1.2 or 1))
+    if s.perks[5] then w.bid=max(w.bid,round(w.cost*.4)) end
     return w
 end
 function D.basket(s)
@@ -150,7 +130,7 @@ function D.basket(s)
         a[i]=D.fruit(s,typ,i)
         if event==6 then
             local factor=({.72,1,1.44})[i]
-            for _,key in ipairs({"cost","value","bid"}) do a[i][key]=round(a[i][key]*factor) end
+            for _,key in ipairs({"cost","bid"}) do a[i][key]=round(a[i][key]*factor) end
         end
     end
     -- There is always an accessible low-stakes offer while the player has at least 60.
@@ -159,6 +139,7 @@ function D.basket(s)
         if event==6 then s.event=1 end
         a[1].cost=min(a[1].cost,s.cash)
     end
+    for _,w in ipairs(a) do w.stallEvent=s.event end
     return a
 end
 function D.pair(a,b,perks)
@@ -194,12 +175,11 @@ function D.shop(s)
             for _,key in ipairs({"edge","height","belly","weight"}) do w[key]=tenth(a[key]+range(s,-spread,spread)) end
             w.ribs,w.defect,w.shortRib=a.ribs,0,a.shortRib
             if chance(s,.63) then w.pattern,w.tone=a.pattern,clamp(a.tone+range(s,-.15,.15),0,1) end
-            w.value=round(clamp(a.value*range(s,.63,1.12),D.varieties[a.type].price*.48,D.varieties[a.type].price*3.2))
-            w.grade,w.why="好品","皮色干净，三围周正"
             s.taughtPair=true
         elseif w.defect~=0 then
-            w.defect,w.grade,w.value=0,"正品",round(D.varieties[w.type].price*range(s,.81,1.27))
+            w.defect=0
         end
+        Shape.set(w)
         w.cost=round(w.value*(chance(s,.024) and .96 or range(s,1.19,1.55)))
         list[#list+1]=w
     end

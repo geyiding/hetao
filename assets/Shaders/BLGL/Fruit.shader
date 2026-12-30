@@ -3,27 +3,103 @@ render_mode shading_model_unlit, cull_disabled;
 // u_fruit = husk / relief / stem, pigment, fleck amount or defect, specimen seed
 uniform vec4 u_fruit = vec4(0.0,0.53,0.4,0.0);
 uniform vec4 u_finish = vec4(0.0,0.0,0.0,0.0);
+// Water film, hand-burnished relief, brushed recesses, moving reflected light.
+uniform vec4 u_care = vec4(0.);
+uniform vec4 u_touch = vec4(0.);
+uniform vec4 u_pulp = vec4(0.);
+uniform vec4 u_shape = vec4(1.,3.,2.,2.);
+uniform vec4 u_min = vec4(-1.2);
+uniform vec4 u_max = vec4(1.2);
+varying float v_pulp;
 uniform sampler2D rub_depth : filter_linear, repeat_disable;
-varying float v_wear;
+uniform sampler2D shell_relief : filter_nearest, repeat_disable;
+varying vec3 v_surface; // husk wear, shell cavity light and distance to seam
+
 varying vec3 v_pos;
 varying vec3 v_nrm;
 void vertex(){
     v_pos=VERTEX;
     v_nrm=NORMAL;
-    v_wear=0.0;
+    v_surface=vec3(0.,UV);
+    v_pulp=0.;
     if(u_fruit.x < -0.5){
         vec3 direction=normalize(VERTEX);
         float lon=fract(atan(direction.x,-direction.z)*.159154943+1.);
         float lat=asin(clamp(direction.y,-1.,1.))*.318309886+.5;
         vec2 addr=(vec2(lon,lat)*vec2(144.,72.)+.5)/vec2(145.,73.);
-        v_wear=textureLod(rub_depth,addr,0.).r;
-        VERTEX*=1.-.52*smoothstep(.09,.99,v_wear);
+        v_surface.x=textureLod(rub_depth,addr,0.).r;
+        VERTEX*=1.-.52*smoothstep(.09,.99,v_surface.x);
     }
     if(u_fruit.x>.5 && u_fruit.x<1.5){
-        float twist=(.036+u_finish.w*.017)*sin(u_fruit.w+VERTEX.y*(3.8+u_finish.w))*sin(3.0*VERTEX.x);
+        // Each grid sample points at the same anatomical location on four
+        // reliefs. The high bit selects the side of the nearest suture.
+        float hand=UV.x<.5?1.:-1.;
+        vec2 cell=floor(vec2(fract(UV.x*2.)*240.,UV.y*148.)+.5);
+        cell.y+=149.*u_min.w;
+        vec2 coord=(cell+.5)/vec2(960.,1639.);
+        vec4 mainFold=textureLod(shell_relief,coord,0.);
+        vec4 carved=textureLod(shell_relief,coord+vec2(.25*(u_finish.w-1.),0.),0.);
+        float seam=mainFold.r;
+        v_surface.z=seam;
+        vec2 oct=carved.gb*2.-1.;
+        vec3 normal=vec3(oct,1.-abs(oct.x)-abs(oct.y));
+        normal.xy-=sign(normal.xy)*max(-normal.z,0.);
+        v_nrm=normalize(normal);
+        v_surface.y=carved.a;
+        // Change the width of the existing paired rails, keeping their centre
+        // line fixed. Do not turn a short third rail into a complete one.
+        vec3 anchor=VERTEX;
+        if(u_finish.w>1.5) VERTEX+=normalize(anchor)*((carved.r*255.-128.)/480.);
+        float span=length(anchor.xz);
+        float width=u_max.w;
+        if(width>1.) width=-.38*anchor.z/max(span,.01);
+        float spread=width*hand*seam*.5*(1.-smoothstep(.24,.80,seam))*smoothstep(.22,.56,span);
+        VERTEX.xz+=vec2(-anchor.z,anchor.x)*spread/max(span,.01);
+        // Reflect about the measured centre before applying the specimen's
+        // traits. Defects and rub coordinates stay in the player's frame.
+        if(mod(u_finish.x,2.)>.5){
+            VERTEX.x=u_min.x+u_max.x-VERTEX.x;
+            v_nrm.x=-v_nrm.x;
+        }
+        if(u_finish.x>1.5){
+            VERTEX.z=u_min.z+u_max.z-VERTEX.z;
+            v_nrm.z=-v_nrm.z;
+        }
+        v_pos=VERTEX;
+        float twist=.065*sin(u_fruit.w+VERTEX.y*5.8)*sin(3.0*VERTEX.x);
         float body=1.0+.032*sin(u_fruit.w*5.0+VERTEX.x*6.0)*cos(6.0*VERTEX.y)+twist*.36;
+        // Offset the side branches of each specimen, even within one cultivar.
+        float side=smoothstep(.18,.62,seam)*(1.-smoothstep(.65,.96,abs(v_pos.y)));
+        VERTEX.y+=.057*side*sin(6.2*v_pos.x+u_fruit.w*.74+5.4*v_pos.z);
+        float drift=side*.042*sin(4.8*v_pos.y+u_fruit.w*.97+3.4*v_pos.z);
+        VERTEX.xz+=vec2(-v_pos.z,v_pos.x)*drift;
         VERTEX.xz=VERTEX.xz*body;
         VERTEX.y+=.023*sin(4.0*VERTEX.x+u_fruit.w)*sin(VERTEX.z*8.0);
+        // The same discrete traits drive the catalogue, tariff and the silhouette.
+        float h=v_pos.y/u_max.y;
+        float radius=length(v_pos.xz);
+        float shoulder=smoothstep(.12,.72,h);
+        float lean=(3.-u_shape.y)*.071;
+        VERTEX.x+=lean*shoulder;
+        VERTEX.y-=lean*v_pos.x*smoothstep(.08,.48,h);
+        float peak=exp(-radius*radius*17.)*shoulder;
+        VERTEX.y+=(2.-u_shape.z)*.085*peak;
+        VERTEX.xz*=1.+(u_shape.z-2.)*.09*shoulder;
+        float foot=smoothstep(.28,.84,-h);
+        VERTEX.xz*=1.+(u_shape.w-2.)*.12*foot;
+        if(u_shape.w>2.5) VERTEX.y=mix(VERTEX.y,u_min.y+.025,foot*.83);
+        if(u_shape.w<1.5) VERTEX.y+=foot*.11*radius;
+        // Keep each mesh extremum fixed so the calipers and turntable agree.
+        vec3 margin=min(v_pos-u_min.xyz,u_max.xyz-v_pos);
+        VERTEX=mix(v_pos,VERTEX,smoothstep(vec3(.001),vec3(.17),margin));
+        VERTEX=clamp(VERTEX,u_min.xyz,u_max.xyz);
+        if(u_pulp.w>0.){
+            vec3 dir=normalize(VERTEX*u_pulp.xyz);
+            vec2 uv=vec2(fract(atan(dir.x,-dir.z)*.159154943+1.),asin(clamp(dir.y,-1.,1.))*.318309886+.5);
+            float brush=textureLod(rub_depth,(uv*vec2(144.,72.)+.5)/vec2(145.,73.),0.).g;
+            v_pulp=u_pulp.w*(1.-smoothstep(.08+.23*(1.-v_surface.y),.96,brush));
+            VERTEX+=normalize(VERTEX)*v_pulp*(.021+.093*(1.-v_surface.y));
+        }
     }
 }
 float rnd(vec3 p) {
@@ -70,6 +146,7 @@ void fragment(){
     float fres=1.-max(0.,dot(N,V));
     vec3 c;
     float spec=.14;
+    vec3 reflection=vec3(0.);
     float occlusion=1.;
     if (u_fruit.x<0.5){
         float f=clamp(.34*low+.27*mid+.18*grain+u_fruit.y*.64-.25,0.,1.);
@@ -77,13 +154,13 @@ void fragment(){
         c=mix(c,vec3(.62,.37,.054),.42*smoothstep(.57,.84,low+u_fruit.y*.1));
         float freckles=smoothstep(.75,.89,field(p*36.0)+.075*pore);
         float bruise=smoothstep(.78,.89,low*.58+mid*.24+.12*grain+u_fruit.z*.35);
-        c=mix(c,vec3(.082,.035,.003),clamp(.8*freckles+.91*bruise,0.,1.));
+        c=mix(c,vec3(.082,.035,.003),clamp(.70*freckles+.68*bruise,0.,1.));
         c+=smoothstep(.933,.996,pore)*smoothstep(.36,.85,grain)*.15;
         float stem=1.-smoothstep(.02,.18,length(v_pos.xz));
         c=mix(c,vec3(.11,.038,.005),stem);
         c*=.77+grain*.34+pore*.14;
-        if(UV.x>.15 || v_wear>.035){
-            float face=max(UV.x,.18+.82*v_wear);
+        if(UV.x>.15 || v_surface.x>.035){
+            float face=max(UV.x,.18+.82*v_surface.x);
             float depth=smoothstep(.21,1.,face);
             float fibers=field(vec3(p.x*120.,p.y*23.,p.z*120.));
             float edge=smoothstep(.21,.31,face+grain*.034);
@@ -92,7 +169,7 @@ void fragment(){
             c=tissue*(.61+.32*fibers+.24*mid+.15*pore);
             occlusion=1.-.36*depth;
             k=.50+.50*k;
-            if(v_wear>.035){
+            if(v_surface.x>.035){
                 N=wallNormal.z>0.?-wallNormal:wallNormal;
                 k=.43+.57*max(0.,dot(N,L));
                 rim*=.28;
@@ -100,15 +177,70 @@ void fragment(){
             spec=.18;
         }
     } else if(u_fruit.x<1.5){
-        float a=UV.x;
-        float groove=.04*sin(28.0*v_pos.y+u_finish.w*17.0*v_pos.x+mid*2.0);
-        float z=clamp(.62*a+.25*UV.y+.14*mid+.08*grain+groove,0.,1.);
-        c=mix(vec3(.10,.025,.005),vec3(.70,.305,.086),z);
-        c=mix(c,vec3(.95,.62,.265),smoothstep(.68,1.0,z)*.56);
-        c*=mix(vec3(1.06,1.25,1.36),vec3(.76,.51,.38),u_fruit.y);
-        occlusion=.47+.50*a;
-        c=mix(c,c*vec3(.85,.37,.27),max(0.,u_finish.x));
-        spec=.087+max(0.,u_finish.x)*.18;
+        float a=v_surface.y;
+        // Recessed attachment scar at the foot, between the converging rails.
+        float navel=length((v_pos.xz-vec2(.012,0.))*vec2(1.45,.82))+.014*(mid-.5);
+        float socket=1.-smoothstep(.035,.115,navel);
+        if(v_pos.y<-.45) a*=1.-socket*(u_shape.w==2.?.84:.52);
+        // The seam mask follows the nearest suture, including three/four ribs and the
+        // short one. Resolve fine parallel fibres only while they span pixels.
+        float rail=1.-smoothstep(.18,.35,v_surface.z);
+        float strand=v_surface.z*88.+2.9*mid+1.4*low+.45*grain;
+        float fineness=1.-smoothstep(2.,5.,abs(dFdx(strand))+abs(dFdy(strand)));
+        float striation=rail*fineness*(.72*sin(strand)+.28*sin(strand*1.63+low));
+        // Short secondary lines inherit the direction of the parent fold.
+        // Attenuate where a line would project to less than a couple of pixels.
+        float run=71.*v_pos.y+6.*a+8.*mid+7.*low+5.8*sin(5.*v_pos.x+3.*v_pos.z+3.*low);
+        float lod=1.-smoothstep(1.8,5.5,abs(dFdx(run))+abs(dFdy(run)));
+        float thread=lod*(.72*sin(run)+.28*sin(run*1.89+1.4*grain))*(1.-rail);
+        float mark=mix(thread,striation,rail);
+        vec3 tx=dFdx(VERTEX),ty=dFdy(VERTEX);
+        vec3 u=cross(ty,n),v=cross(n,tx);
+        float det=dot(tx,u);
+        vec3 gradient=sign(det)*(dFdx(mark)*u+dFdy(mark)*v)/max(abs(det),.00007);
+        // A large soft key catches the slopes while the rounded body provides
+        // diffuse fill. Preserve darker pores without burning the whole furrow.
+        vec3 bodyNormal=normalize(MODEL_NORMAL_MATRIX*normalize(v_pos));
+        float wet=u_care.x;
+        float crest=smoothstep(.26,.82,a);
+        float play=u_care.y;
+        float brushing=u_care.z;
+        float worn=mix(brushing,play,crest);
+        float level=clamp(worn+(.08*mid+.05*low-.065)*sin(worn*3.14159),0.,1.);
+        float glazed=smoothstep(.12,1.,worn);
+        float lightness=clamp(.65*a+.154*mid+.126*low+.07*rail+.072*striation,0.,1.);
+        vec3 raw=mix(vec3(.237,.071,.021),vec3(.925,.415,.193),lightness);
+        vec3 fresh=mix(vec3(.244,.068,.016),vec3(.91,.386,.132),lightness);
+        c=mix(raw,fresh,wet);
+        c=mix(c,mix(vec3(.285,.061,.018),vec3(.85,.275,.064),lightness),smoothstep(.0,.32,level));
+        c=mix(c,mix(vec3(.166,.018,.007),vec3(.60,.088,.024),lightness),smoothstep(.27,.72,level));
+        c=mix(c,mix(vec3(.081,.006,.004),vec3(.355,.027,.014),lightness),smoothstep(.65,1.,level));
+        c*=mix(vec3(1.08,1.14,1.11),vec3(.83,.70,.61),u_fruit.y);
+        float fibers=field(p*vec3(62.,21.,57.)+mid*1.9);
+        float pinholes=smoothstep(.67,.84,fibers+.12*grain);
+        c*=1.-(.21-.095*glazed)*pinholes;
+        c*=.9+.16*mid+.09*(fibers-.5);
+        occlusion=.31+.69*smoothstep(.02,.76,a);
+        N=normalize(mix(n,bodyNormal,.089+glazed*.109)+(.060-.042*glazed)*(vec3(grain,fibers,mid)-.5)
+            -gradient*(.0027-.0022*glazed));
+        float large=clamp(.38+.62*dot(bodyNormal,L),0.,1.);
+        k=.61*max(0.,dot(N,L))+.39*large;
+        rim=max(0.,dot(N,normalize(vec3(.72,.68,.44))));
+        fres=1.-clamp(dot(N,V),0.,1.);
+        float sheen=.125+.51*wet+.69*glazed;
+        float shine=(.34+.66*large)*(.21+.79*crest);
+        // Elongated window reflection and a softer, warm edge from the other side.
+        vec3 K=normalize(vec3(-.38+.14*u_care.w,.42,-.84));
+        vec3 Q=normalize(vec3(.77,.14,-.62));
+        float facing=max(0.,dot(N,K));
+        float softbox=pow(facing,15.+14.*glazed);
+        float window=pow(facing,58.+53.*glazed)*(.35+.65*smoothstep(.0,.065,abs(N.x-K.x+.026)));
+        float edge=pow(max(0.,dot(N,Q)),43.);
+        reflection=shine*sheen*(vec3(1.,.91,.79)*(.30*softbox+.84*window)+vec3(1.,.68,.39)*.53*edge);
+        reflection+=vec3(1.,.39,.093)*pow(rim,3.)*(.09+.21*sheen)*crest;
+        float touch=1.-smoothstep(.04,.42,length(normalize(v_pos)-u_touch.xyz));
+        reflection+=u_touch.w*touch*vec3(.19,.116,.041)*(.46+.54*crest);
+        spec=0.;
         float damage=u_fruit.z;
         vec3 d=v_pos;
         if(damage>.5 && damage<1.5){
@@ -124,15 +256,27 @@ void fragment(){
             float hole=length(d.xy-vec2(.34,.14))+.025*grain;
             c*=1.-.97*(1.-smoothstep(.072,.106,hole))*smoothstep(.28,.55,d.z);
         }
-        c*=.83+grain*.22+.1*pore;
-        // Fresh cut: damp fibres remain in the shell grooves until the rest is stripped.
-        if(u_finish.x<0.0){
-            float boundary=u_finish.x< -1.5 ? .08 : length(v_pos.xz);
-            float fibres=smoothstep(.21,.49,boundary+.1*(mid-.5)+.055*grain);
-            float pulp=clamp(fibres*.50+.52*(1.-a)*smoothstep(.31,.79,grain),0.,1.);
-            c=mix(c,vec3(.52,.48,.125)*(.52+.52*mid),pulp);
-            occlusion*=1.-.43*fibres;
-            spec=.13;
+        // Fine grain follows the item's recorded pattern, visible on aligned pairs.
+        float tracery=sin(27.*d.y+7.*sin(4.*d.x+low)+4.*mid);
+        if(u_finish.w>1.5) tracery=sin(15.*mid+4.5*low+grain);
+        if(u_finish.w>2.5) tracery=sin(62.*d.x+43.*d.y+12.*mid);
+        if(u_finish.w>3.5) tracery=sin(21.*d.x+7.*sin(5.*d.y)+3.*mid);
+        c*=.952+grain*.065+.028*pore+(.046-.031*glazed)*tracery*(1.-rail)+(.132-.105*glazed)*mark;
+        c*=1.-.24*rail*(1.-smoothstep(.006,.032,v_surface.z));
+        c*=1.-.21*rail*exp(-pow(abs(v_surface.z-.156)*47.,2.));
+        if(v_pos.y<-.45) c*=1.-.67*(1.-smoothstep(.012,.056,navel));
+        // Wet husk clumps bridge the furrows. Brush strokes remove them in local space.
+        if(v_pulp>.002){
+            float clump=field(p*6.7)*.55+.18*mid+.18*low+.09*grain;
+            float fibre=field(vec3(p.x*96.,p.y*15.,p.z*76.)+mid*1.45);
+            float coat=smoothstep(.29,.56,v_pulp*(clump+.45*(1.-a)+.14*fibre-.30*a));
+            vec3 pulp=mix(vec3(.066,.075,.004),vec3(.54,.46,.104),clamp(.32*grain+.68*clump+.38*fibre-.14,0.,1.));
+            pulp+=vec3(.17,.16,.049)*smoothstep(.66,.89,fibre);
+            c=mix(c,pulp,coat);
+            reflection*=1.-coat;
+            occlusion=mix(occlusion,.78+.21*clump,coat);
+            k=mix(k,.36+.62*max(0.,dot(normalize(MODEL_NORMAL_MATRIX*v_pos),L)),coat*.72);
+            spec=mix(spec,.18,coat);
         }
     }else if(u_fruit.x>2.5){
         float v=abs(UV.y-.5);
@@ -146,9 +290,14 @@ void fragment(){
     }
     vec3 warm=vec3(1.,.94,.79);
     vec3 color=c*(vec3(.215,.213,.186)+1.28*k*warm+.115*max(N.y,0.))*occlusion;
-    color+=c*vec3(.96,.71,.38)*rim*.86;
+    color+=c*vec3(.96,.71,.38)*rim*.86*occlusion;
     color+=pow(max(0.,dot(N,H)),28.)*spec*warm*(.26+grain);
-    color+=vec3(.96,.69,.37)*pow(rim,4.)*.23+vec3(.44,.37,.2)*pow(clamp(fres,0.,1.),4.)*.21;
+    if(u_fruit.x>.5 && u_fruit.x<1.5){
+        color+=c*vec3(.125,.107,.092)*occlusion+reflection;
+        color+=vec3(.98,.66,.36)*pow(fres,4.)*.048*occlusion;
+    }else{
+        color+=vec3(.96,.69,.37)*pow(rim,4.)*.23+vec3(.44,.37,.2)*pow(clamp(fres,0.,1.),4.)*.21;
+    }
     float glint=1.-smoothstep(.0,.19,abs(v_pos.x-.42*v_pos.y-u_finish.y));
     if(u_fruit.x>3.5){color=knifeSurface(v_pos,n,UV);}
     ALBEDO=color+vec3(1.,.72,.32)*glint*u_finish.z*.55;

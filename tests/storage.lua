@@ -29,7 +29,20 @@ truncate=false
 st=S.open(124)
 s=st.data.run
 assert(st.recovered and s.stage=="window" and s.current.value==value)
-assert(G.strip(s) and st:commit() and G.dispose(s,true) and st:commit())
+assert(G.strip(s) and st:commit() and not G.dispose(s,true))
+st=S.open(912)
+s=st.data.run
+local Rub=require("Walnut/Rub")
+assert(Rub.stamp(s,0,0,-1,.34,18,true))
+local partial=table.concat(s.current.rub.clean)
+assert(partial:find("[^0]") and st:commit())
+st=S.open(913)
+s=st.data.run
+assert(s.stage=="clean" and table.concat(s.current.rub.clean)==partial)
+assert(not G.dispose(s,false) and not G.dispose(s,true))
+assert(Rub.stamp(s,0,0,-1,.34,18,true) and table.concat(s.current.rub.clean)~=partial)
+print("Partial brushing restored, both premature sales and storage blocked")
+assert(s.stage=="clean" and G.finishClean(s) and G.dispose(s,true) and st:commit())
 local stale=S.open(124)
 local sum=G.total(s)
 assert(st:finish() and not st:finish() and st.data.best==sum)
@@ -40,43 +53,138 @@ offline=true
 local limited=S.open(113)
 assert(limited.locked and not limited:commit())
 offline=false
+-- Fake platform storage. Each Fetch returns a fresh copy, never a live reference.
+local function clone(v) return cjson.decode(cjson.encode(v)) end
 local user=413
-local key=R.key
-local writes=0
-local score=2301
-clientCloud={
-    userId=user,
-    GetUserRank=function(_,id,k,h) assert(id==user and k==key) h.ok(score and 1 or nil,score) end,
-    SetInt=function(_,k,i,h) assert(k==key and i==math.floor(i)) writes=writes+1 score=i h.ok() end,
-    GetRankList=function(_,k,start,count,h) assert(start==0 and k==key)
-        h.ok({{userId=user,iscore={[key]=score}},{userId=100,iscore={[key]=1103}}}) end,
-}
+local ts=1798646399
+ts=ts-((ts+28800)%86400)+86399
+common={get_server_time=function() return ts end}
+local values,ints,top,writeCount={},{},{},0
+local drop,late,skip,offlineRead=false,nil,false,false
+clientCloud={userId=user}
+function clientCloud:BatchGet()
+    local q={}
+    function q:Key(k) return self end
+    function q:Fetch(h)
+        if skip then late=h return end
+        if offlineRead then h.error(-429,"busy") return end
+        h.ok(clone(values),clone(ints))
+    end
+    return q
+end
+function clientCloud:BatchSet()
+    local q={v={},n={}}
+    function q:Set(k,v) self.v[k]=clone(v) return self end
+    function q:SetInt(k,n) assert(n%1==0 and n>0) self.n[k]=n return self end
+    function q:Save(_,h)
+        writeCount=writeCount+1
+        for k,v in pairs(self.v) do values[k]=v end
+        for k,n in pairs(self.n) do ints[k]=n end
+        if drop then late=h return end
+        h.ok()
+    end
+    return q
+end
+function clientCloud:GetUserRank(id,k,h)
+    assert(id==user)
+    h.ok(ints[k] and 1 or nil,ints[k])
+end
+function clientCloud:GetRankList(k,start,count,h)
+    assert(start==0 and (count==30 or count==1))
+    local list={}
+    if ints[k] then
+        list[1]={userId=top[k] or user,iscore={[k]=ints[k]}}
+        if count>1 then list[2]={userId=100,iscore={[k]=900}} end
+    end
+    h.ok(list)
+end
 GetUserNickname=function(args) args.onSuccess({{userId=100,nickname="核桃藏家"}}) end
 assert(not st:commit())
 local t=S.open(818)
-assert(t.data.best==0 and t.data.run.cash==1000)
+assert(t.data.best==0 and t.data.business.business and t.data.business.cash==1000)
 local rank=R.new(t)
-t.data.best=1302
-rank:sync(true)
-assert(not rank.busy and rank.rows[1].me and rank.rows[2].name=="核桃藏家" and writes==0)
-t.data.best=3502
-rank:sync(true)
-assert(writes==1 and score==3502 and rank.mine==1)
-rank:sync(true)
-assert(writes==1)
-local holder
-clientCloud.GetUserRank=function(_,id,k,h) holder=h end
-rank:sync(false)
+local function finish(net)
+    local s=G.new(943)
+    t.data.run=s
+    s.opened=1
+    s.cash=1000+net
+    s.sold=math.max(0,net)
+    s.paid=math.max(0,-net)
+    assert(t:finish(R.day(t.uid)) and not t.dirty)
+    rank:sync(true,"daily")
+    assert(not rank.busy and not rank.failed,rank.status)
+end
+local day=rank.dayId
+local key=R.dailyKey(day)
+finish(-45)
+assert(rank.rows[1].score==-45 and rank.rows[2].name=="核桃藏家")
+finish(420)
+local writes=writeCount
+finish(20) finish(420)
+assert(ints[key]-R.offset==420 and ints[R.allKey]-R.offset==420 and writeCount==writes)
+finish(755)
+assert(rank.mine==1 and rank.rows[1].me and rank:best("total")==755)
+assert(S.cardCount(t.data)==0)
+ts=ts+1
+rank:update(1.1)
+assert(rank.dayId~=day and rank:best("daily")==nil and rank:best("total")==755)
+assert(S.cardCount(t.data)==1 and rank.reward)
+rank:sync(true,"daily")
+assert(S.cardCount(t.data)==1 and #rank.rows==0)
+finish(121)
+rank:sync(true,"total")
+assert(rank.rows[1].score==755 and ints[key]-R.offset==755)
+local yesterday=R.dailyKey(rank.dayId)
+top[yesterday]=100
+local b=t.data.business
+local item=b.shop[2]
+item.defect=2
+assert(G.order(b,2) and t:commit())
+local before=b.cash
+drop=true
+assert(rank:redeem(1) and not rank:redeem(1))
+assert(not G.sell(b,1) and t.data.pending)
 rank:update(11)
-holder.ok(nil,nil)
-assert(writes==1 and not rank.busy)
-rank:sync(true)
-clientCloud.userId=999
-holder.ok(nil,nil)
-assert(writes==1 and not t:commit())
-clientCloud.userId=user
-clientCloud.GetUserRank=function(_,id,k,h) h.error(-429,"rate") end
+assert(rank.failed and not rank.busy)
+drop=false
+t=S.open(998)
+rank=R.new(t)
+assert(t.data.pending)
+rank:sync(false)
+assert(not t.data.pending and S.cardCount(t.data)==0)
+local pair=t.data.business.bag[1]
+assert(pair.card and pair.a.defect==2 and pair.a.edge==pair.b.edge and pair.a.seed~=pair.b.seed)
+assert(before==t.data.business.cash and not rank:redeem(1))
+late.ok()
+rank:sync(false)
+assert(t.data.business.pairs==1)
+ts=ts+86400*4
+rank:update(1.1)
+assert(S.cardCount(t.data)==0 and not rank.reward)
+finish(625)
+assert(rank:best("total")==755 and rank:best("daily")==625)
+ts=ts+86400*7
 rank=R.new(t)
 rank:sync(false)
-assert(not rank.busy and writes==1)
-print("storage and cloud mock passed")
+assert(S.cardCount(t.data)==1)
+rank:sync(false)
+assert(S.cardCount(t.data)==1)
+skip=true
+rank:sync(true)
+rank:update(11)
+local n=writeCount
+late.ok({}, {})
+assert(writeCount==n and not rank.busy)
+rank:sync(true)
+clientCloud.userId=999
+late.ok({}, {})
+assert(writeCount==n and not t:commit())
+clientCloud.userId=user
+skip=false offlineRead=true
+rank=R.new(t)
+rank:sync(false)
+assert(rank.failed and not rank.busy and writeCount==n)
+ts=0
+rank:sync(false)
+assert(not rank.busy and writeCount==n and R.day(t.uid)==nil)
+print("PASS: isolated users, daily/all-time max, Beijing midnight, negative profit, champion catch-up, re-entry, interrupted card redemption, stale callbacks, offline")

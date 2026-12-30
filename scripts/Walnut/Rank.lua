@@ -1,97 +1,273 @@
--- One player, one best settled total. Unfinished balances are never posted.
+-- Daily keys close at Beijing midnight. A higher settled run replaces the previous
+-- score on each board independently. Encoding reserves zero for no score.
 local Store=require("Walnut/Store")
-local R={key="walnut_exit_v2"}
-function R.new(store)
-    return setmetatable({store=store,rows={},status="尚未查询",epoch=0},{__index=R})
+local Game=require("Walnut/GameState")
+local R={allKey="walnut_profit_v3",bookKey="walnut_season_v3",offset=Game.START+1}
+function R.day(uid)
+    local sec
+    if uid=="guest" then sec=os.time()
+    elseif common and common.get_server_time then
+        local ok,t=pcall(common.get_server_time)
+        if ok then sec=t end
+    end
+    if type(sec)=="number" and sec>0 then return os.date("!%Y%m%d",sec+28800) end
 end
-local function safeName(s)
+function R.dailyKey(day) return "walnut_d_"..day end
+function R.new(st)
+    return setmetatable({store=st,rows={},status="尚未查询",epoch=0,tab="daily",dayId=R.day(st.uid),clock=0},{__index=R})
+end
+local function score(x)
+    if x==nil or x==0 then return nil end
+    assert(type(x)=="number" and x>=1 and x<=2147483647 and x%1==0)
+    return x-R.offset
+end
+local function higher(a,b)
+    if not a then return b end
+    if not b then return a end
+    return math.max(a,b)
+end
+function R:best(which)
+    local d=self.store.data
+    if which=="total" then
+        return higher(self.all,d.games>0 and d.best-Game.START or nil)
+    end
+    return higher(self.today,self.dayId and self.dayId==d.daily.day and d.daily.profit or nil)
+end
+local function name(s)
     if type(s)~="string" then return nil end
     s=s:gsub("[%c]","")
     local ok,p=pcall(utf8.offset,s,10)
     return ok and s:sub(1,p and p-1 or -1) or nil
 end
-function R:sync(show)
-    if self.busy then self.wantsList=self.wantsList or show return end
-    local st=self.store
-    local id=st.uid
-    local cloud=_G.clientCloud
-    if id=="guest" or not cloud or Store.account()~=id then
-        self.status="登录 TapTap 后可查看云榜"
-        return
+local function validBook(book,uid)
+    assert(type(book)=="table" and book.uid==uid and type(book.entries)=="table")
+    for key,v in pairs(book.entries) do
+        assert(type(key)=="string" and key:match("^d%d%d%d%d%d%d%d%d$") and type(v)=="string")
     end
-    self.busy,self.time,self.wantsList=true,0,show
+    return book
+end
+-- Persist the choice before requesting redemption. Re-read the same cloud receipt
+-- after interruption. The reserved walnut cannot be sold between the two steps.
+function R:redeem(i)
+    local st=self.store
+    local d=st.data
+    if self.busy or st.locked or st.dirty or st.uid=="guest" or not R.day(st.uid) or d.pending then return false end
+    local _,day=Store.cardCount(d)
+    local w=d.business.bag[i]
+    if not day or not w or w.b or w.reserved or d.business.stage~="market" then return false end
+    local token=string.format("use_%s_%d_%d_%d",day,w.seed,st.rev,math.random(1,999999999))
+    d.pending={day=day,token=token}
+    w.reserved=token
+    if not st:commit() then
+        d.pending=nil w.reserved=nil
+        return false
+    end
+    self:sync(false)
+    return true
+end
+function R:sync(show,tab)
+    if tab and tab~=self.tab then self.tab=tab self.rows={} self.mine=nil end
+    if self.busy then self.again=true self.show=self.show or show return end
+    local st=self.store
+    local d,id=st.data,st.uid
+    local c=_G.clientCloud
+    local day=R.day(id)
+    if self.dayId~=day then self.rows={} self.mine=nil self.today=nil self.dayId=day end
+    if id=="guest" or not c or Store.account()~=id then self.status="本地试玩不参与云榜" return end
+    if not day then self.status="等待服务器校时" return end
+    if st.locked or st.dirty then self.status="请先保存，再同步" return end
+    local daily=R.dailyKey(day)
+    local key=self.tab=="total" and R.allKey or daily
+    self.busy,self.time,self.show,self.again=true,0,show,false
     self.epoch=self.epoch+1
     local e=self.epoch
-    self.status="正在查询云榜…"
-    local function live() return self.epoch==e and Store.account()==id end
+    self.status="正在同步成绩…"
+    local function live()
+        return self.busy and self.epoch==e and Store.account()==id
+    end
     local function fail()
         if not live() then return end
         self.busy=false
-        self.epoch=self.epoch+1
-        self.status="暂时连不上云榜，可重试"
+        self.status=d.pending and "配对待核实，点此重试" or "云榜暂不可用，请重试"
+        self.failed=true
     end
     local function events(cb)
+        local used=false
         return {ok=function(...)
-            if live() and not pcall(cb,...) then fail() end
-        end,error=fail,timeout=fail}
+            if used or not live() then return end
+            used=true
+            if R.day(id)~=day then self.busy=false self:sync(self.show) return end
+            if not pcall(cb,...) then fail() end
+        end,error=function() if not used then fail() end end,timeout=function() if not used then fail() end end}
     end
     local function done()
-        if not live() then return end
-        self.busy=false
-        self.status="已同步个人最高身家"
-        if not st.locked and not st.dirty and st.data.best<=2147483647 and st.data.best>(self.remote or 0) then self:sync(self.wantsList) end
+        self.status="已同步云榜"
+        self.busy,self.failed=false,false
+        if self.again then self:sync(self.show) end
     end
-    local function fetch()
-        if not self.wantsList then done() return end
-        cloud:GetRankList(R.key,0,30,events(function(list)
-            assert(type(list)=="table")
-            local rows,ids={},{}
-            for i,row in ipairs(list) do
-                local me=tostring(row.userId)==id
-                local score=row.iscore and row.iscore[R.key]
-                if type(score)=="number" and score>=0 then
-                    rows[#rows+1]={score=score,me=me,id=tostring(row.userId),name=me and "我" or "核友"}
-                    ids[#ids+1]=row.userId
+    local function ranks()
+        if self.again or not self.show then done() return end
+        c:GetUserRank(c.userId,key,events(function(pos)
+            self.mine=pos
+            c:GetRankList(key,0,30,events(function(list)
+                assert(type(list)=="table")
+                local rows,ids={},{}
+                for _,v in ipairs(list) do
+                    local n=score(v.iscore and v.iscore[key])
+                    if n then
+                        local me=tostring(v.userId)==id
+                        rows[#rows+1]={id=tostring(v.userId),score=n,me=me,name=me and "我" or "核友"}
+                        ids[#ids+1]=v.userId
+                    end
                 end
-            end
-            self.rows=rows
-            if #ids>0 and GetUserNickname then
-                pcall(GetUserNickname,{userIds=ids,onSuccess=function(info)
-                    if not live() then return end
-                    local names={}
-                    for _,v in ipairs(info or {}) do names[tostring(v.userId)]=safeName(v.nickname) end
-                    for _,v in ipairs(rows) do if not v.me then v.name=names[v.id] or v.name end end
-                end,onError=function() end})
-            end
-            done()
+                if self.again then done() return end
+                self.rows=rows
+                if #ids>0 and GetUserNickname then
+                    pcall(GetUserNickname,{userIds=ids,onSuccess=function(items)
+                        if self.epoch~=e or Store.account()~=id then return end
+                        local names={}
+                        for _,v in ipairs(items or {}) do names[tostring(v.userId)]=name(v.nickname) end
+                        for _,v in ipairs(rows) do if not v.me then v.name=names[v.id] or v.name end end
+                    end,onError=function() end})
+                end
+                done()
+            end))
         end))
     end
-    local ok=pcall(function()
-        cloud:GetUserRank(cloud.userId,R.key,events(function(rank,score)
-            self.mine=rank
-            if rank~=nil then assert(type(score)=="number") end
-            self.remote=score or 0
-            local best=math.floor(st.data.best)
-            if best>self.remote and best<=2147483647 and not st.locked and not st.dirty then
-                cloud:SetInt(R.key,best,events(function()
-                    self.remote=best
-                    self.mine=nil
-                    if self.wantsList then
-                        cloud:GetUserRank(cloud.userId,R.key,events(function(pos) self.mine=pos fetch() end))
-                    else done() end
+    local function apply(book)
+        if not live() or st.dirty or st.locked then fail() return end
+        local cards,changed={},false
+        local reward,paired,conflict=false,nil,false
+        for k,state in pairs(book.entries) do
+            if state=="ready" then
+                cards[k]="ready"
+                if not d.tickets[k] then reward=true changed=true end
+            end
+        end
+        local p=d.pending
+        local reserved
+        if p then
+            local receipt=book.entries[p.day]
+            assert(receipt and receipt~="ready" and receipt~="check")
+            if receipt==p.token then
+                paired=assert(Game.applyTicket(d.business,p.token))
+            else
+                for _,w in ipairs(d.business.bag) do if w.reserved==p.token then reserved=w w.reserved=nil end end
+                conflict=true
+            end
+            d.pending=nil changed=true
+        end
+        for k in pairs(d.tickets) do if not cards[k] then changed=true end end
+        local old=d.tickets
+        d.tickets=cards
+        if changed and not st:commit() then
+            -- Keep the original reservation retriable when the cloud receipt has
+            -- arrived but the local pair could not be written.
+            d.pending,d.tickets=p,old
+            if reserved then reserved.reserved=p.token end
+            if paired then
+                local original=d.business.bag[paired].a
+                original.reserved=p.token
+                d.business.bag[paired]=original
+                d.business.pairs=d.business.pairs-1
+            end
+            fail() return
+        end
+        if reward then self.reward=true end
+        if paired then self.paired=paired end
+        if conflict then self.conflict=true end
+        ranks()
+    end
+    local function merge(values,ints)
+        assert(type(values)=="table" and type(ints)=="table")
+        local remote=values[R.bookKey]
+        if not remote then
+            assert(not next(d.tickets) and not d.pending and not ints[R.allKey] and not ints[daily])
+            remote={uid=id,entries={}}
+        end
+        local book=validBook(remote,id)
+        local entries=book.entries
+        local oldDay,oldAll=score(ints[daily]),score(ints[R.allKey])
+        -- Historical v2 scores were gross exit funds, with the same 1,000 entry.
+        local legacy=ints.walnut_exit_v2
+        local today=higher(oldDay,d.daily.day==day and d.daily.profit or nil)
+        local all=higher(oldAll,higher(today,d.games>0 and d.best-Game.START or nil))
+        if legacy and legacy>0 then all=higher(all,legacy-Game.START) end
+        local dateKey="d"..day
+        local changed=false
+        if today and entries[dateKey]==nil then entries[dateKey]="check" changed=true end
+        local pending=d.pending
+        if pending then
+            assert(entries[pending.day]~=nil)
+            if entries[pending.day]=="ready" then entries[pending.day]=pending.token changed=true end
+        end
+        local function save()
+            if st.locked or st.dirty or R.day(id)~=day then fail() return end
+            if not changed and today==oldDay and all==oldAll then
+                self.today,self.all=today,all
+                apply(book) return
+            end
+            local batch=c:BatchSet()
+            batch:Set(R.bookKey,book)
+            if today~=oldDay then batch:SetInt(daily,math.floor(today+R.offset)) end
+            if all~=oldAll then batch:SetInt(R.allKey,math.floor(all+R.offset)) end
+            batch:Save("核桃竞技成绩与冠军奖励",events(function()
+                c:BatchGet():Key(R.bookKey):Key(daily):Key(R.allKey):Fetch(events(function(v,n)
+                    local verified=validBook(v[R.bookKey],id)
+                    assert(not today or score(n[daily])>=today)
+                    assert(not all or score(n[R.allKey])>=all)
+                    for k,state in pairs(entries) do
+                        assert(verified.entries[k]==state or state=="ready" and verified.entries[k]~=nil)
+                    end
+                    self.today,self.all=score(n[daily]),score(n[R.allKey])
+                    apply(verified)
                 end))
-            else fetch() end
-        end))
-    end)
-    if not ok then fail() end
+            end))
+        end
+        -- Only check days for which this account actually submitted a run.
+        local todo={}
+        for k,state in pairs(entries) do
+            if k<dateKey and state=="check" then todo[#todo+1]=k end
+        end
+        table.sort(todo)
+        local function settle(i)
+            local k=todo[i]
+            if not k or i>5 then
+                if k then self.again=true end
+                save() return
+            end
+            local previous=R.dailyKey(k:sub(2))
+            c:GetRankList(previous,0,1,events(function(list)
+                local winner=list and list[1]
+                if winner and winner.userId and score(winner.iscore and winner.iscore[previous]) then
+                    entries[k]=tostring(winner.userId)==id and "ready" or "closed"
+                    changed=true
+                else
+                    -- Empty / still settling. Leave the day pending for the next sync.
+                    save() return
+                end
+                settle(i+1)
+            end))
+        end
+        settle(1)
+    end
+    if not pcall(function()
+        c:BatchGet():Key(R.bookKey):Key(daily):Key(R.allKey):Key("walnut_exit_v2"):Fetch(events(merge))
+    end) then fail() end
 end
 function R:update(dt)
-    if not self.busy then return end
-    self.time=self.time+dt
-    if self.time>=10 or self.store.uid~=Store.account() then
-        self.epoch=self.epoch+1
-        self.busy=false
-        self.status="云榜查询超时，可重试"
+    self.clock=self.clock+dt
+    if self.busy then
+        self.time=self.time+dt
+        if self.time>=10 or self.store.uid~=Store.account() then
+            self.busy=false self.epoch=self.epoch+1 self.failed=true self.status="同步超时，请重试"
+        end
+    end
+    if self.clock>=1 then
+        self.clock=0
+        if self.dayId~=R.day(self.store.uid) then
+            self.epoch=self.epoch+1 self.busy=false self:sync(self.show)
+        end
     end
 end
 return R

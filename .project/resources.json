@@ -4,6 +4,8 @@
   "groups": {
     "stall": [
       "Textures/Market.png",
+      "Textures/ShellRelief.png",
+      "Textures/*.jpg",
       "Fonts/MarketBrush.ttf",
       "Fonts/MarketSerif.ttf",
       "ui/number_fonts/num_crit.png",

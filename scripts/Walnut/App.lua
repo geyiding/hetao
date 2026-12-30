@@ -1,4 +1,6 @@
 local D=require("Walnut/Data")
+local Bench=require("Walnut/CareBench")
+local Guide=require("Walnut/Guide")
 local Rub=require("Walnut/Rub")
 local G=require("Walnut/GameState")
 local Stage=require("Walnut/StageWidget")
@@ -17,7 +19,8 @@ function App.new(st)
     local self=setmetatable({clock=0,hits={},lock=0,store=st or Store.open(seed()),index=1,boardPage=1,page="market",
         yaw=0,tilt=14,velocity=0,age=0,toastTime=0,dx=0,selectedAt=0,spec={}},App)
     self.radius=.245
-    self.s=self.store.data.run
+    self.face=1
+    self.s=self.store.data.business
     self.rank=Rank.new(self.store)
     local active=self.s.current
     local q=active and active.rub and active.rub.rotation
@@ -30,14 +33,19 @@ function App:message(str)
     self.toastTime=1.78
 end
 function App:resetView()
+    if self.bench then Bench.cancel(self) self.bench=nil end
     self.down=nil
     self.yaw,self.tilt,self.velocity=0,15,0
     self.spin,self.grabYaw,self.grabTilt=nil,nil,nil
     self.inspectOnly=false
+    self.cleaning=false
+    self.face=1
+    self.overlay=false
     self.brush=nil
     self.readTime=nil
     self.rubDirty=false
     self.manual=nil
+    self.rawHold=nil
     self.patina=false
     self.single=false
     self.selectedAt=self.clock
@@ -56,6 +64,7 @@ function App:go(page,i)
         end
     end
     self.index=i or (page=="bag" and max(1,#s.bag) or 1)
+    if page=="bag" and s.business and s.bag[self.index] then self.single=not s.bag[self.index].b end
 end
 function App:partner()
     local s=self.s
@@ -72,13 +81,20 @@ function App:startFx(kind,lock)
     self.fx={kind=kind,t=0}
     self.lock=lock or .16
 end
-function App:fresh()
-    local s=G.new(seed())
-    self.store.data.run=s
+function App:switchMode(s)
     self.s=s
     self:go("market")
     self.fx=nil
-    self.store:commit()
+    local q=s.current and s.current.rub and s.current.rub.rotation
+    if q then self.spin=Quaternion(q[1],q[2],q[3],q[4]):Normalized() end
+    self.lock=.25
+end
+function App:fresh()
+    local d=self.store.data
+    d.run=G.new(seed())
+    d.started=true
+    self:switchMode(d.run)
+    if not self.store:commit() then self:message(self.store.status) end
 end
 function App:act(k,i)
     local s,st=self.s,self.store
@@ -87,7 +103,57 @@ function App:act(k,i)
     local cue="tap"
     self.lock=.12
     self.toastTime=0
-    if k=="choice" then
+    if self.bench and Bench.act(self,k,i) then
+        self:pose()
+        Audio.play("tap")
+        return
+    end
+    if k=="care" then
+        Bench.enter(self)
+        self:pose()
+        Audio.play("pick")
+        return
+    elseif self.guide then
+        if k=="backGuide" then self.guide=nil else Guide.action(self.guide,k,i) end
+        self:pose()
+        Audio.play("tap")
+        return
+    elseif k=="guide" and s.stage~="perk" then
+        self.guide=Guide.open(self)
+        self:pose()
+        cue="slide"
+    elseif k=="arena" and s.business then
+        self.modal="arena"
+        self.rank:sync(false)
+    elseif k=="enter" and s.business and self.modal=="arena" then
+        if st.data.started then self:switchMode(st.data.run) else self:fresh() end
+    elseif k=="home" then
+        self:switchMode(st.data.business)
+    elseif k=="rescue" then
+        if G.rescue(s) then changed=true self:message("周转金已补至 150 金币") cue="cash" end
+    elseif k=="catalog" and s.business then
+        self.catalogPage=1 self.filter="all" self.modal="catalog"
+    elseif k=="filter" then
+        self.filter=i self.catalogPage=1
+    elseif k=="selectStock" and self.modal=="catalog" and s.bag[i] then
+        self:go("bag",i)
+    elseif k=="catalogPrev" then self.catalogPage=math.max(1,self.catalogPage-1)
+    elseif k=="catalogNext" then self.catalogPage=self.catalogPage+1
+    elseif k=="cards" and s.business then
+        self.cardPage=1 self.modal="cards"
+        self.rank:sync(false)
+    elseif k=="pickCard" and s.business then
+        local w=s.bag[i]
+        if not w or w.b or w.reserved then return end
+        self:go("bag",i)
+        self.single=true self.cardTarget=w self.modal="cardConfirm"
+    elseif k=="useCard" and s.business and self.modal=="cardConfirm" then
+        if self.cardTarget==s.bag[self.index] and self.rank:redeem(self.index) then
+            self.modal=nil self:message(self.rank.failed and self.rank.status or "正在核对配对卡")
+        else self:message(st.dirty and st.status or "暂时无法使用，请稍后再试") end
+    elseif k=="cardsPrev" then self.cardPage=math.max(1,self.cardPage-1)
+    elseif k=="cardsNext" then self.cardPage=self.cardPage+1
+    elseif k=="choice" then
         if not s.stock[i] then return end
         s.selected=i
         self:resetView()
@@ -95,14 +161,36 @@ function App:act(k,i)
     elseif k=="cheaper" then
         for j,v in ipairs(s.stock) do if v.cost<=s.cash then s.selected=j break end end
         self:resetView()
+    elseif k=="buySealed" then
+        if G.buy(s,s.selected,true) then
+            self:resetView() self:message("原封存入仓库，另两颗还在摊上")
+            self.lock=.36 changed=true cue="pick"
+        end
+    elseif k=="stash" then
+        if G.stash(s) then
+            self:go("market") self:message("已原封存入仓库") changed=true cue="pick"
+        end
+    elseif k=="selectGreen" and self.modal=="catalog" then
+        self.greenIndex=i self.modal="sealed"
+    elseif k=="openStored" and self.modal=="sealed" then
+        if G.unseal(s,self.greenIndex) then
+            self:go("market") self.lock=.25 changed=true cue="pick"
+        end
+    elseif k=="cancelStored" then self.modal="catalog"
     elseif k=="buy" then
         if G.buy(s,s.selected) then
             self:resetView()
             changed=true cue="pick" self.lock=.26
         end
-    elseif k=="turn" then self.inspectOnly=not self.inspectOnly
-    elseif k=="fine" then self.radius=.155 self.inspectOnly=false
-    elseif k=="wide" then self.radius=.245 self.inspectOnly=false
+    elseif k=="face" then
+        if i==5 then self.overlay=not self.overlay else self.face=i end
+        self.spin,self.grabYaw,self.grabTilt,self.velocity=nil,nil,nil,0
+    elseif k=="brush" then
+        if s.stage=="window" then self.cleaning=true self.inspectOnly=false end
+    elseif k=="sweep" and s.stage=="clean" then
+        self:finishSweep() cue="slide"
+    elseif k=="fine" then self.radius=.155 self.cleaning=false self.inspectOnly=false
+    elseif k=="wide" then self.radius=.245 self.cleaning=false self.inspectOnly=false
     elseif k=="cut" then
         if G.cut(s) then
             self:resetView()
@@ -127,7 +215,7 @@ function App:act(k,i)
                 cue="pick"
                 local found=false
                 for _,w in ipairs(s.shop) do if G.bestMatch(s,w) then found=true break end end
-                if s.stage~="perk" then self:message(found and "成品摊有能配对的，去比一比" or "已收入核桃匣") end
+                if s.stage~="perk" then self:message(found and "成品摊有能配对的，去比一比" or s.business and "已存入仓库" or "已收入核桃匣") end
             else
                 cue="cash"
                 if s.stage~="perk" then self:startFx("cash",.25) end
@@ -144,14 +232,27 @@ function App:act(k,i)
             self:message("学会了「"..D.perks[perk].name.."」")
             changed=true cue="ding" self.lock=.25
         end
+    elseif k=="toBusiness" or k=="toWarehouse" then
+        self:saveRub()
+        self:switchMode(st.data.business)
+        if k=="toWarehouse" and self.s.stage=="market" then
+            self:go("bag") self.modal="catalog" self.catalogPage=1 self.filter="all"
+        end
+    elseif k=="arenaHub" then
+        self.modal="raceMenu"
     elseif k=="market" or k=="shop" or k=="bag" then
-        self:go(k)
+        if k=="bag" and s.business then
+            self:go("bag") self.modal="catalog" self.catalogPage=1 self.filter="all"
+        else self:go(k) end
         cue="slide"
     elseif k=="next" or k=="prev" then
         local list=self.page=="shop" and s.shop or s.bag
         if #list==0 then return end
         self.index=(self.index-1+(k=="next" and 1 or -1))%#list+1
+        local face,overlay=self.face,self.overlay
         self:resetView()
+        self.face,self.overlay=face,overlay
+        if self.page=="bag" and s.business then self.single=not list[self.index].b end
         cue="pick"
     elseif k=="other" then
         local _,idx=self:partner()
@@ -165,49 +266,57 @@ function App:act(k,i)
             end
         end
         self:message("匣中没有别的可选单只")
+    elseif k=="showMatch" then self.single=false
     elseif k=="justOne" then self.single=true
-    elseif k=="patina" then self.patina=not self.patina
+    elseif k=="patina" and not s.business then self.overlay=false self.patina=not self.patina
     elseif k=="order" then
         if G.order(s,self.index) then
             self:go("bag",#s.bag)
-            self:message("单只已收入核桃匣")
+            self:message(s.business and "单只已存入仓库" or "单只已收入核桃匣")
             changed=true cue="pick" self.lock=.33
         end
     elseif k=="combine" or k=="buyPair" then
         local _,idx=self:partner()
+        if s.bag[idx] and s.bag[idx].reserved or k=="combine" and s.bag[self.index].reserved then self:message("配对卡待核实，暂不能合对") return end
         if G.combine(s,idx,self.index,k=="buyPair") then
             self:go("bag",#s.bag)
             self:startFx("pair",.68)
             changed=true cue="big"
         end
     elseif k=="sellBag" then
+        if s.bag[self.index] and s.bag[self.index].reserved then self:message("正在核对配对卡，请稍后再试") return end
         if G.sell(s,self.index) then
             self:go(#s.bag>0 and "bag" or "market",max(1,min(self.index,#s.bag)))
             self:startFx("cash",.31)
             changed=true cue="cash"
         end
-    elseif k=="exit" then
+    elseif k=="exit" and not s.business then
         if s.opened<1 and s.paid==0 then self:message("先挑一颗青皮，再结账离场")
         else self.modal="exit" end
-    elseif k=="confirm" then
-        if st:finish() then
+    elseif k=="confirm" and not s.business and self.modal=="exit" then
+        if st:finish(Rank.day(st.uid)) then
             self:go("market")
             self.rank:sync(false)
             if s.record or s.final>=1500 then self:startFx("finish",.55) cue="big" else cue="cash" end
         end
-    elseif k=="again" or k=="reset" then
+    elseif (k=="again" or k=="reset") and not s.business then
         self:fresh() cue="pick" self.lock=.32
     elseif k=="settings" or k=="help" or k=="restart" then
         self.modal=k
     elseif k=="close" then
-        self.modal=(self.modal=="notes" or self.modal=="restart") and "settings" or nil
-    elseif k=="rank" or k=="cloud" or k=="retryRank" then
-        self.boardPage=1 self.boardTab="cloud" self.modal="rank"
-        self.rank:sync(true)
+        self.modal=(self.modal=="notes" or self.modal=="restart") and "settings" or self.modal=="cardConfirm" and "cards" or nil
+    elseif k=="rank" or k=="daily" or k=="total" or k=="retryRank" then
+        self.boardPage=1
+        self.boardTab=k=="total" and "total" or k=="retryRank" and self.boardTab or "daily"
+        self.modal="rank"
+        self.rank:sync(true,self.boardTab)
+    elseif k=="retryCards" then
+        if st.dirty then st:commit() end
+        self.rank:sync(false)
     elseif k=="local" then self.boardPage=1 self.boardTab="local"
     elseif k=="boardPrev" then self.boardPage=max(1,self.boardPage-1)
     elseif k=="boardNext" then self.boardPage=self.boardPage+1
-    elseif k=="save" then st:commit() self:message(st.status)
+    elseif k=="save" then if st:commit() then self.rank:sync(false) end self:message(st.status)
     elseif k=="music" or k=="sound" then
         st.data.prefs[k]=not st.data.prefs[k]
         Audio.refresh()
@@ -235,13 +344,21 @@ function App:saveRub()
     end
     if not self.store:commit() then self:message(self.store.status) end
 end
-function App:stamp(x,y,depth)
-    local p=Stage.contact(x,y)
+function App:finishSweep()
+    if self.s.stage~="clean" or self.fx then return end
+    self:cancelPointer()
+    self:startFx("sweep",1.05)
+    self.fx.spin=self.spin
+end
+function App:stamp(x,y,depth,pass,initial)
+    local p=initial or Stage.contact(x,y)
     if not p then self.brush=nil return end
     local s=self.s
-    local changed,reported=Rub.stamp(s,p.x,p.y,p.z,self.radius,depth)
+    local wash=s.stage=="clean" or self.cleaning
+    local radius=wash and (s.stage=="clean" and .26 or .195) or self.radius
+    local changed,reported=Rub.stamp(s,p.x,p.y,p.z,radius,wash and 13 or depth,wash,pass)
     local b=self.brush or {}
-    b.x,b.y,b.depth=x,y,depth
+    b.x,b.y,b.depth,b.wash=x,y,depth,wash
     self.brush=b
     if not changed then return end
     self.rubDirty=true
@@ -258,6 +375,8 @@ function App:stamp(x,y,depth)
     end
 end
 function App:cancelPointer()
+    self.rawHold=nil
+    if self.bench then Bench.cancel(self) end
     self.down=nil
     self.brush=nil
     self.velocity=0
@@ -271,24 +390,31 @@ function App:pointer(phase,x,y,id)
         if down then return end
         Audio.unlock()
         if self.lock>0 then
+            if self.fx and self.fx.kind=="sweep" then return end
             if self.fx and self.fx.kind=="peel" then self.fx.t=.64
             elseif self.fx and self.fx.t>.12 then self.lock=0 self.fx.t=1.55 end
             return
         end
         local b=self:pick(x,y)
+        if not b and not self.modal and not self.guide and self.s.stage~="market" and self.s.stage~="end" and self.s.stage~="perk" then
+            b={id="fruit"}
+        end
         if not b then return end
         if b.id=="fruit" then
             self.grabYaw,self.grabTilt=self.spec.yaw,self.spec.tilt
             self.velocity=0
         end
         self.down={id=b.id,key=b.action,param=b.param,x=x,y=y,lx=x,ly=y,pid=id,dist=0}
-        if b.id=="fruit" and (self.s.stage=="knife" or self.s.stage=="window") and
-            not self.inspectOnly and Stage.contact(x,y) then
+        if b.id=="bareHold" then self.rawHold=true return end
+        if self.bench then Bench.down(self,self.down,x,y) return end
+        local contact=b.id=="fruit" and (self.s.stage=="knife" or self.s.stage=="window" or self.s.stage=="clean") and Stage.contact(x,y,true)
+        if contact then
             self.down.rub=true
+            self.down.wash=self.cleaning or self.s.stage=="clean"
             self.down.held=0
             self.down.lastStamp=self.clock
             self.down.savedAt=self.clock
-            self:stamp(x,y,25)
+            if not self.down.wash then self:stamp(x,y,25,nil,contact) else self.brush={x=x,y=y,wash=true,depth=0} end
         end
         return
     end
@@ -296,12 +422,35 @@ function App:pointer(phase,x,y,id)
     local dx,dy=x-down.lx,y-down.ly
     down.lx,down.ly=x,y
     down.dist=max(down.dist,((x-down.x)^2+(y-down.y)^2)^.5)
+    if down.id=="bareHold" then
+        if phase=="Up" then self.rawHold=nil self.down=nil end
+        return
+    end
+    if self.bench and Bench.drag(self,down,x,y,dx,dy,phase) then return end
+    if down.id=="guideFruit" and self.guide then
+        if dx~=0 or dy~=0 then
+            local q=Quaternion(-dy*.62,0,0)*Quaternion(0,-dx*.62,0)
+            local model=self.guide.mix or self.guide
+            model.spin=model.spin and (q*model.spin):Normalized() or q
+        end
+        if phase=="Up" then self.down=nil end
+        return
+    end
+    if down.id~="fruit" and down.dist>10 and not self.modal and not self.guide and
+        (self.s.stage=="knife" or self.s.stage=="window" or self.s.stage=="clean") then
+        -- A tap still operates controls, but a drag starting over the HUD is a turn.
+        down.id="fruit"
+        self.grabYaw,self.grabTilt=self.spec.yaw,self.spec.tilt
+        self.velocity=0
+        dx,dy=x-down.x,y-down.y
+    end
     if down.rub then
         if dx~=0 or dy~=0 then
-            local steps=min(42,math.ceil(math.sqrt(dx*dx+dy*dy)/5))
+            local pass=down.wash and Rub.stroke(down,x,y) or nil
+            local steps=min(90,math.ceil(math.sqrt(dx*dx+dy*dy)/5))
             for j=1,steps do
                 local q=1-j/steps
-                self:stamp(x-dx*q,y-dy*q,min(63,25+down.dist*3))
+                if not down.wash or down.dist>=3 then self:stamp(x-dx*q,y-dy*q,min(63,25+down.dist*3),pass) end
             end
             down.lastStamp=self.clock
         end
@@ -309,6 +458,7 @@ function App:pointer(phase,x,y,id)
             self.down=nil
             self.brush=nil
             self:saveRub()
+            if self.s.stage=="clean" and (self.s.current.rub.effort or 0)>=.995 then self:finishSweep() end
         end
         return
     end
@@ -334,6 +484,30 @@ end
 function App:tick(dt,real)
     self.rank:update(real)
     if self.paused then return end
+    if self.guide or self.bench then
+        if self.bench then Bench.tick(self,dt) else self.guide.age=self.guide.age+dt end
+        self.toastTime=self.toastTime-dt
+        self.lock=max(0,self.lock-dt)
+        Audio.t=Audio.t+dt
+        self.clock=self.clock+dt
+        self:pose()
+        return
+    end
+    if self.rank.paired then
+        local i=self.rank.paired
+        self.rank.paired=nil
+        if self.s.business and self.s.stage=="market" and self.s.bag[i] then
+            self:go("bag",i)
+            self:startFx("pair",.68) Audio.play("big")
+        end
+        self:message("配对成功，已存入经营仓库")
+    elseif self.rank.failed and self.store.data.pending and self.rank.epoch~=self.lastRetryWarning then
+        self.lastRetryWarning=self.rank.epoch
+        self:message("配对待确认，请在配对卡页面重试")
+    elseif self.rank.reward then
+        self.rank.reward=nil self:message("日榜夺冠，配对卡已到账")
+    elseif self.rank.conflict then self.rank.conflict=nil self:message("这张卡已经使用，单只已保留")
+    end
     self.clock=self.clock+dt
     self.age=self.age+dt
     self.lock=max(0,self.lock-dt)
@@ -343,7 +517,7 @@ function App:tick(dt,real)
     if d and d.rub and self.clock-d.lastStamp>=.045 then
         d.lastStamp=self.clock
         d.held=d.held+.05
-        if not self.brush or self.brush.depth<63 then self:stamp(d.lx,d.ly,min(63,25+d.held*220)) end
+        if not d.wash and (not self.brush or self.brush.depth<63) then self:stamp(d.lx,d.ly,min(63,25+d.held*220)) end
     end
     if d and d.rub and self.clock-d.savedAt>2.5 then
         self:saveRub()
@@ -359,19 +533,40 @@ function App:tick(dt,real)
     if v then
         v.t=v.t+dt
         if v.kind=="peel" and v.t>.62 then
+            self.fx=nil
+            self.cleaning=true
+        elseif v.kind=="sweep" and v.t>=1 then
+            self:resetView()
+            assert(G.finishClean(self.s))
+            if not self.store:commit() then self:message(self.store.status) end
             local w=self.s.current
             local big=w.value>=w.cost*2.5
             self.fx={t=0,kind=big and "big" or w.value>w.cost and "win" or "loss"}
             self.lock=big and .52 or .22
             Audio.play(big and "big" or w.value>w.cost and "ding" or "drop")
+        elseif v.kind=="sweep" and math.floor(v.t*6)~=math.floor((v.t-dt)*6) then Audio.play("slide",.95)
         elseif v.t>1.82 then self.fx=nil end
     end
     self:pose()
 end
 function App:pose()
+    if self.bench then Bench.pose(self) return end
+    if self.guide then Stage.show(Guide.pose(self.guide)) return end
     local s=self.s
     local t=self.age
     local spec=self.spec
+    local modal=self.modal
+    local place=(modal=="arena" or modal=="rank" or not s.business) and "arena" or
+        (self.page=="bag" or modal=="catalog" or modal=="cards" or modal=="cardConfirm") and "vault" or
+        self.page=="shop" and "dealer" or "market"
+    if modal=="arena" or modal=="rank" or modal=="catalog" or modal=="sealed" then
+        self.spec={kind="bare",place=place}
+        if modal=="catalog" then self.spec.drawers=require("Walnut/Drawers").page(self) end
+        Stage.show(self.spec)
+        return
+    end
+    spec.place=place
+    spec.drawers=nil spec.lots=nil
     local yaw=self.yaw+sin(t*.58)*5
     local tilt=self.tilt+sin(t*.81)*1.1
     local f,other,left,right,kind
@@ -389,8 +584,10 @@ function App:pose()
     elseif s.stage=="market" then
         if self.page=="market" then
             f=s.stock[s.selected]
-            left=s.stock[(s.selected+1)%3+1]
-            right=s.stock[s.selected%3+1]
+            if s.business then
+                left=s.stock[(s.selected+1)%3+1]
+                right=s.stock[s.selected%3+1]
+            else spec.lots=s.stock spec.selected=s.selected end
             kind="green"
         else
             local w=(self.page=="shop" and s.shop or s.bag)[self.index]
@@ -403,7 +600,7 @@ function App:pose()
     else
         f=s.current
         kind=s.stage=="knife" and "knife" or s.stage=="window" and (event=="cut" and "split" or "window")
-            or event=="peel" and "strip" or "bare"
+            or event=="peel" and "strip" or s.stage=="clean" and "wash" or "bare"
         if s.stage=="result" then
             if event=="peel" then yaw=sin(elapsed*5)*14 zoom=.99-.07*sin(elapsed*5)
             elseif event=="win" or event=="big" or event=="loss" then
@@ -439,15 +636,30 @@ function App:pose()
         tilt=start+(15-start)*q
         zoom=1.115-.115*q
     end
+    spec.sweepClean=0
     spec.spin=self.spin
     if self.grabYaw then yaw,tilt=self.grabYaw,self.grabTilt end
     if kind=="strip" and fx.fromSpin then
         spec.spin=fx.fromSpin:Slerp(Quaternion(0,0,0),min(1,elapsed/.60))
     end
+    if kind=="wash" then
+        local t=event=="sweep" and min(1,elapsed) or 0
+        yaw,tilt=360*t,14
+        zoom=1.14-.14*t
+        spec.sweepClean=t
+        if event=="sweep" and fx.spin then spec.spin=fx.spin:Slerp(Quaternion(0,0,0),t) end
+    end
+    if other then
+        local face=self.face
+        yaw=face==2 and 90 or 0
+        tilt=face==3 and -90 or face==4 and 90 or 0
+    end
+    spec.face=self.face
+    spec.overlay=other and self.overlay or false
     spec.fruit,spec.left,spec.right,spec.pair=f,left,right,other
     spec.kind,spec.t,spec.yaw,spec.tilt=kind,elapsed,yaw,tilt
     spec.dx,spec.light,spec.lift,spec.zoom,spec.sweep=dx,light,lift,zoom,sweep
-    spec.patina=self.patina
+    spec.patina=self.rawHold and "raw" or s.stage=="result" and "wet" or self.patina
     Stage.show(spec)
 end
 return App

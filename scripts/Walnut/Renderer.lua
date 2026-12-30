@@ -172,6 +172,15 @@ function P.icon(key,x,y,col)
     elseif key=="bag" then
         path({-12,-4,-9,-9,9,-9,12,-4,11,9,-11,9,-12,-4,12,-4})
         l(-11,0,11,0) P.fill(-2.4,-3,4.8,7,col,255,1.2)
+    elseif key=="guide" then
+        path({0,-7,-5,-10,-12,-10,-12,7,-5,7,0,10,5,7,12,7,12,-10,5,-10,0,-7,0,10})
+        l(-9,-5,-4,-4) l(-9,0,-4,1) l(4,-4,9,-5) l(4,1,9,0)
+    elseif key=="arena" then
+        path({-8,-10,-8,-5,6,9,9,6,-5,-8,-8,-10})
+        path({8,-10,8,-5,-6,9,-9,6,5,-8,8,-10})
+        l(-10,2,-2,10) l(10,2,2,10)
+    elseif key=="home" then
+        path({-12,0,0,-10,12,0}) path({-9,-1,-9,10,-3,10,-3,3,3,3,3,10,9,10,9,-1})
     elseif key=="rank" then
         path({-7,-10,7,-10,6,0,3,4,-3,4,-6,0,-7,-10})
         path({-7,-7,-12,-7,-10,-2,-6,0}) path({7,-7,12,-7,10,-2,6,0})
@@ -194,10 +203,31 @@ end
 local function star(x,y,r,a)
     P.polygon({x-r,y,x-r*.18,y-r*.17,x,y-r*1.4,x+r*.18,y-r*.17,x+r,y,x+r*.18,y+r*.17,x,y+r*1.4,x-r*.18,y+r*.17},0xFFF3B6,a)
 end
+function P.scrub(x,y,time)
+    -- Round-ended rosewood handle, banded brass ferrule and spreading bristles.
+    nvgSave(vg)
+    nvgTranslate(vg,x,y)
+    nvgRotate(vg,(x>245 and -.86 or .86)+.08*sin(time*24))
+    P.fill(-9,-104,18,73,0x321707,255,8)
+    P.fill(-7,-103,14,70,0x863D1D,255,7)
+    P.fill(-5,-99,3,59,0xD17A3A,190,2)
+    for i=0,29 do
+        local a=(i/29-.5)
+        local dx=sin(time*27)*4
+        P.line(a*24,-27,a*39+dx,1+cos(i*4.1)*2,0x5C3714,2.6)
+        P.line(a*23,-24,a*38+dx,cos(i*4.1)*2,i%3==0 and 0xF4D790 or 0xCDA462,1.25)
+    end
+    P.fill(-14,-39,28,15,0x8E5218,255,3)
+    P.fill(-13,-37,26,10,0xDB9B40,255,1)
+    P.fill(-8,-37,5,10,0xFFDA83)
+    P.line(-12,-26,12,-26,0xF9D889,1.6)
+    nvgRestore(vg)
+end
 function P.fx(app,cy,r)
     local v=app.fx
     if not v then return end
     local t,k=v.t,v.kind
+    if k=="sweep" then return end
     if k=="cut" then
         local p=min(1,t/.24)
         local x,y=195+(.9*p-.45)*r,cy-.795*r+sin(p*pi)*r*.079

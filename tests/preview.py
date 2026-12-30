@@ -4,12 +4,13 @@ from pathlib import Path
 p = argparse.ArgumentParser()
 p.add_argument("mode", nargs="?", default="market")
 p.add_argument("--size", default="390x844")
-p.add_argument("--frames", type=int, default=130)
+p.add_argument("--frames", type=int)
 p.add_argument("--prepare",action="store_true")
 p.add_argument("--runtime",type=Path,required=True)
 p.add_argument("--silent",type=Path,required=True)
 p.add_argument("--tools",type=Path,required=True)
 a=p.parse_args()
+if a.frames is None: a.frames=1940 if a.mode=="play" else 295
 root=Path(__file__).resolve().parents[1]
 folder=root/".tmp"/"validation"
 folder.mkdir(parents=True, exist_ok=True)
@@ -48,6 +49,10 @@ if rep.exists():
     q=json.loads(rep.read_text(encoding="utf-8"))
     print(q.get("result"),q.get("frames_completed"),str(q.get("phases"))[:500],q.get("max_frame_time_ms"))
 log=(out/"runtime.log").read_text(encoding="utf-8",errors="replace")
+if a.mode=="carePairVerify5":
+    assert "[CarePairTest] PASSED" in log, "pair interaction did not finish"
+if a.mode=="mixTouch":
+    assert "[MixTest] PASSED 17 stages" in log, "guide interaction did not finish"
 if a.mode=="play":
     assert "[WalnutTest] PASSED" in log, "flow did not finish"
     print("Interaction sequence complete")

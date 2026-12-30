@@ -1,8 +1,11 @@
+local Care=require("Walnut/Care")
 local P=require("Walnut/Renderer")
 local G=require("Walnut/GameState")
 local D=require("Walnut/Data")
 local Notes=require("Walnut/UpdateNotes")
 local M={}
+local Drawers=require("Walnut/Drawers")
+local Store=require("Walnut/Store")
 local text,btn,white,gold,soft,jade,red=P.text,P.button,P.white,P.gold,P.soft,P.jade,P.red
 local function line(y,s,col,size)
     text(195,y,s,size or 15,col or white,nil,nil,304)
@@ -21,41 +24,165 @@ local function box(app,title,height,close)
     P.rule(y+69,300)
     return y
 end
+local function profit(n)
+    return n~=nil and P.signed(n) or "暂无"
+end
 local function rank(app)
-    local y=box(app,"离场身家榜",527)
-    local board=app.rank
-    local online=app.boardTab=="cloud"
-    btn("cloud",38,y+83,151,39,"云端最高",online and "jade" or "dark")
-    btn("local",200,y+83,151,39,"最近十局",not online and "jade" or "dark")
+    local y=box(app,"竞技盈利榜",560)
+    local board,tab=app.rank,app.boardTab
+    local online=tab~="local"
+    for i,v in ipairs({{"daily","当日盈利"},{"total","总盈利"},{"local","我的战绩"}}) do
+        btn(v[1],37+(i-1)*108,y+84,100,40,v[2],tab==v[1] and "jade" or "dark",nil,nil,15)
+    end
     local rows=online and board.rows or app.store.data.history
-    local start=(app.boardPage-1)*5
     local maxPage=math.max(1,math.ceil(#rows/5))
+    app.boardPage=math.min(app.boardPage,maxPage)
+    local start=(app.boardPage-1)*5
+    line(y+150,tab=="daily" and "今日最高单局净盈利  ·  北京时间零点换榜" or
+        online and "历史最高单局净盈利  ·  每人只取一局" or "最近十局   ·   离场金额减去 1,000 本金",soft,13)
     if #rows==0 then
-        text(195,y+225,online and board.busy and "正在查榜" or online and "暂无云端成绩" or "还没有离场记录",23,white,nil,"serif")
-        line(y+276,online and board.status or "开一颗青皮，结账后就会记录成绩",soft)
-        if online then btn("retryRank",114,y+315,162,43,"重新查询",board.busy and "dull" or "jade") end
+        text(195,y+246,online and board.busy and "正在查榜" or online and "暂无云端成绩" or "还没有离场记录",22,white,nil,"serif")
+        line(y+284,online and board.status or "去竞技场开一局，离场后记入战绩",soft)
+        if online then btn("retryRank",118,y+327,154,42,"刷新榜单",board.busy and "dull" or "jade") end
     else
         for i=1,5 do
-            local r=rows[i+start]
-            if r then
-                local rowY=y+137+(i-1)*48
-                if r.me then P.fill(34,rowY,322,46,0x2E6757,130,3) end
-                local col=r.me and jade or white
-                text(52,rowY+23,tostring(i+start),17,gold,nil,"bold")
-                text(79,rowY+23,online and r.name or ("开 "..r.count.." 颗   配 "..r.pairs.." 对"),15,col,"l","sans",144)
-                text(337,rowY+23,P.money(r.score),17,gold,"r","bold",109)
-                P.line(40,rowY+46,350,rowY+46,gold,1,45)
+            local row=rows[i+start]
+            if row then
+                local ry=y+168+(i-1)*45
+                if row.me then P.fill(34,ry,322,43,0x2E6757,145,4) end
+                text(52,ry+22,i+start,17,gold,nil,"bold")
+                local desc=online and row.name or ("开 "..row.count.." 颗    配 "..row.pairs.." 对")
+                text(79,ry+22,desc,15,row.me and jade or white,"l",nil,141)
+                local net=online and row.score or row.score-G.START
+                text(337,ry+22,profit(net),17,net<0 and red or gold,"r","bold",112)
+                P.line(40,ry+44,350,ry+44,gold,1,45)
             end
         end
         if maxPage>1 then
-            if app.boardPage>1 then P.arrow("prev",84,y+404,"boardPrev") end
-            text(195,y+404,app.boardPage.." / "..maxPage,15,soft)
-            if app.boardPage<maxPage then P.arrow("next",306,y+404,"boardNext") end
+            if app.boardPage>1 then P.arrow("prev",84,y+420,"boardPrev") end
+            if app.boardPage<maxPage then P.arrow("next",306,y+420,"boardNext") end
         end
+        text(195,y+420,app.boardPage.." / "..maxPage,14,soft)
     end
-    P.rule(y+437,298)
-    line(y+462,"本机最高  "..P.money(app.store.data.best)..(online and board.mine and ("    云榜第 "..board.mine.." 名") or ""),gold,17)
-    line(y+495,online and "按每位玩家的最高离场金额排名" or "仅记录在这台设备上结账的对局",soft,14)
+    P.rule(y+449,298)
+    line(y+475,(tab=="daily" and "今日最佳  " or "历史最佳  ")..profit(board:best(tab=="daily" and tab or "total"))..
+        (online and board.mine and ("    云榜第 "..board.mine.." 名") or ""),gold,17)
+    if online and board.failed and #rows>0 then btn("retryRank",111,y+502,168,39,"同步失败，重试","dark")
+    else line(y+519,"日榜第一名获得 1 张配对卡",jade,15) end
+end
+local function arena(app)
+    local h=app.h
+    local d,s=app.store.data,app.store.data.run
+    P.fade(0,0,390,136,0x060F20,187,0)
+    btn("close",14,15,74,38,"返回","ink")
+    text(195,89,"核桃竞技场",39,gold,nil,"brush",312,255,true)
+    text(195,131,"千金入场    ·    十二颗定胜负",16,white,nil,"serif",342,255,true)
+    local y=h*.405
+    local gap=(h-y-91)/7.6
+    P.fade(0,y-50,390,98,0x070E1C,0,211)
+    P.fill(0,y+48,390,h-y-48,0x070E1C,211)
+    P.plaque(26,y,338,gap*1.88,"board",13)
+    for j,tab in ipairs({"daily","total"}) do
+        local x=j==1 and 111 or 279
+        text(x,y+gap*.52,j==1 and "今日最佳" or "历史最佳",15,soft)
+        text(x,y+gap*1.24,profit(app.rank:best(tab)),24,gold,nil,"bold",140)
+    end
+    P.line(195,y+10,195,y+gap*1.88-10,gold,1,84)
+    line(y+gap*2.68,"每天不限场次，只取最高单局净盈利",white)
+    line(y+gap*3.47,"本金 1,000，每局独立，不动经营仓库",soft)
+    P.rule(y+gap*4.15,317)
+    line(y+gap*4.99,"日榜第一名   奖励配对卡 × 1",gold,19)
+    line(y+gap*5.80,"北京时间零点换榜，次日联网自动核发",soft,14)
+    line(y+gap*6.92,d.started and ("未完场次   已开 "..s.opened.." 颗    余额 "..P.money(s.cash)) or
+        (app.store.uid=="guest" and "本地试玩仅记录本机战绩" or app.rank.status),jade,14)
+    btn("rank",19,h-83,125,54,"看榜单","ink")
+    btn("enter",156,h-83,215,54,d.started and "继续本局" or "免费参赛","lacquer")
+end
+local function cards(app)
+    local d=app.store.data
+    local count=Store.cardCount(d)
+    local y=box(app,"配对卡",502)
+    line(y+101,"持有 "..count.." 张    ·    日榜第一名次日获得",gold,16)
+    line(y+132,"选择仓库单只，生成匹配核桃并直接成对",soft,14)
+    local picks={}
+    for i,w in ipairs(d.business.bag) do if not w.b then picks[#picks+1]=i end end
+    if d.pending then
+        line(y+236,"上次的配对正在核实",white,19)
+        line(y+276,app.rank.status,soft)
+        btn("retryCards",91,y+355,208,47,"重新核对",app.rank.busy and "dull" or "jade")
+    elseif count==0 or #picks==0 then
+        line(y+239,count==0 and "还没有配对卡" or "仓库里还没有单只",white,21)
+        line(y+275,count==0 and "竞技场每天都能参加，不限次数" or "剥完刷净后选择「存入仓库」",soft)
+        btn("arena",49,y+359,140,48,"去竞技场","lacquer")
+        btn("retryCards",200,y+359,141,48,"核对奖励",app.rank.busy and "dull" or "ink")
+        line(y+446,app.rank.status,soft,13)
+    else
+        local pages=math.ceil(#picks/4)
+        app.cardPage=math.min(app.cardPage or 1,pages)
+        for j=1,4 do
+            local idx=picks[(app.cardPage-1)*4+j]
+            if idx then
+                local w=d.business.bag[idx]
+                local t=y+157+(j-1)*66
+                P.plaque(38,t,314,57,"ink")
+                text(51,t+17,D.title(w).."   "..D.grade(w),15,gold,"l","bold",232)
+                text(51,t+39,string.format("边 %.1f    肚 %.1f    高 %.1f mm",w.edge,w.belly,w.height),13,white,"l",nil,228)
+                P.icon("next",327,t+28,gold)
+                P.hit("mate"..idx,38,t,314,57,"pickCard",idx)
+            end
+        end
+        if app.cardPage>1 then P.arrow("prev",79,y+453,"cardsPrev") end
+        if app.cardPage<pages then P.arrow("next",311,y+453,"cardsNext") end
+        line(y+453,app.cardPage.." / "..pages,soft)
+    end
+end
+local function catalog(app)
+    local s=app.s
+    local h=app.h
+    local y=h*.285
+    local layout=Drawers.page(app)
+    local pages,top,step=layout.pages,layout.top,layout.step
+    P.fade(0,0,390,142,0x170B07,210,0)
+    btn("market",15,15,77,37,"回市集","dark")
+    text(195,73,"我的仓库",36,gold,nil,"brush",270,255,true)
+    text(195,113,"成品 "..#s.bag.." 件    ·    青皮 "..#s.sealed.." 颗    ·    成品值 "..P.money(G.total(s)-s.cash),15,white,nil,"bold",337,255,true)
+    P.fade(0,y-50,390,93,0x1F0E08,0,211)
+    for i,v in ipairs({{"all","全部"},{"sealed","未开"},{"single","单只"},{"pair","对子"}}) do
+        btn("filter"..i,10+(i-1)*94,y,87,40,v[2],app.filter==v[1] and "gold" or "dark","filter",v[1])
+    end
+    if #layout.slots==0 then
+        P.fill(18,top+14,354,step*2.4,0x1B120D,221,8)
+        text(195,top+step*.76,app.filter=="all" and "藏匣待填" or "暂无这类藏品",28,gold,nil,"brush")
+        line(top+step*1.22,"在市集选「买下入库」可以先存青皮",soft)
+        btn("visitMarket",100,top+step*1.55,190,49,"去挑青皮","jade","market")
+    end
+    for _,slot in ipairs(layout.slots) do
+        local w,idx,x,t,height=slot.fruit,slot.idx,slot.x,slot.y,slot.height
+        local right=x+182
+        local col=slot.sealed and jade or gold
+        -- The window on the left is transparent to the real 3D walnut.
+        P.fill(x,t,182,height,0x190D06,36,6)
+        P.fill(x+71,t+1,110,height-2,slot.sealed and 0x113A30 or 0x301E12,245,5)
+        P.polygon({x+6,t,right-6,t,right,t+6,right,t+height-6,right-6,t+height,x+6,t+height,x,t+height-6,x,t+6},col,173,1.1)
+        P.line(x+71,t+4,x+71,t+height-4,col,.8,122)
+        local cx=x+126
+        text(cx,t+height*.24,D.title(w.a or w),15,white,nil,"serif",101)
+        local info=slot.sealed and string.format("未开 %.1f mm",w.outer) or w.b and w.grade or D.grade(w)
+        if not slot.sealed then
+            local a=w.a or w
+            if a.airUntil or a.furrow or w.b and (w.b.airUntil or w.b.furrow) then
+                info=Care.label(w).." · "..(w.b and "一对" or "单只")
+            end
+        end
+        text(cx,t+height*.50,w.reserved and "配对核实中" or info,13,soft,nil,nil,103)
+        text(cx,t+height*.76,slot.sealed and "取出开皮 ›" or P.money(w.value).." 金",15,col,nil,"bold",100)
+        P.hit((slot.sealed and "green" or "stock")..idx,x,t,182,height,slot.sealed and "selectGreen" or "selectStock",idx)
+    end
+    P.fill(0,h-145,390,72,0x160F0A,228)
+    if app.catalogPage>1 then P.arrow("prev",35,h-119,"catalogPrev") end
+    if app.catalogPage<pages then P.arrow("next",353,h-119,"catalogNext") end
+    text(104,h-119,app.catalogPage.." / "..pages,15,soft)
+    btn("cards",168,h-141,146,44,"配对卡  "..Store.cardCount(app.store.data),"ink")
 end
 local function prefs(app)
     local y=box(app,"设置",526)
@@ -69,12 +196,13 @@ local function prefs(app)
     end
     P.rule(y+191,305)
     line(y+215,app.store.status,soft)
-    line(y+239,"对局只保存在本机，离场最高分同步到云榜",soft,13)
+    line(y+239,"金币、仓库和对局存本机，竞技成绩同步云榜",soft,13)
     btn("save",39,y+263,150,41,"保存游戏",app.store.locked and "dull" or "jade")
     btn("notes",201,y+263,150,41,"更新公告","dark")
     if Notes.HasUnread(p) then P.circle(348,y+265,5,0xF2533D) end
     btn("help",39,y+319,150,41,"玩法说明","ink")
-    btn("restart",201,y+319,150,41,"放弃本局","dark")
+    if app.s.business then btn("arena",201,y+319,150,41,"竞技场","dark")
+    else btn("restart",201,y+319,150,41,"放弃本局","dark") end
     P.rule(y+386,305)
     line(y+415,"喜欢游戏的话，麻烦帮忙在 TapTap 平台给一个",soft,13)
     line(y+438,"客观的评价，这对我很重要，谢谢！",soft,13)
@@ -82,20 +210,21 @@ local function prefs(app)
     line(y+491,"852010189",gold,16)
 end
 local function help(app)
-    local y=box(app,"开果门道",548)
+    local y=box(app,"开果门道",590)
     local tips={
-        {"挑果","本金一千，最多买十二颗。点左右两颗换果。","压手可能是好骨质，也可能只是青皮厚。"},
-        {"下刀","按住果面自由擦皮，拖空白处转动核桃。","左上角看新发现和盈亏，可转手或全剥。"},
-        {"找对","留好单只，进核桃匣或成品摊对尺寸。","同种同棱才好配。边、肚、高越近越值钱。"},
-        {"离场","卖果回款能接着开。入匣的核桃结账时折现。","只比单局身家，所有金额均为游戏内虚拟资金。"},
+        {"经营","买下入库可原封保存，买走哪颗就补哪颗。","青皮首次擦动前，也可选择先存起来。"},
+        {"下刀","按住青皮擦开，拖动任何空白处转动。","来回刷去果肉，或全剥后一键刷洗。"},
+        {"找对","留好单只，进仓库或成品摊对尺寸。","点正面、侧面、尖或底，再点叠比看差异。"},
+        {"盘玩","在经营仓库选成品，阴干后交替盘刷。","点色珠看养护门道。盘色不影响估价。"},
+        {"竞技","每局一千，最多十二颗。随时离场，净利打榜。","一天可玩多局，日榜冠军次日获配对卡。"},
     }
     for i,t in ipairs(tips) do
-        local r=y+99+(i-1)*94
+        local r=y+87+(i-1)*86
         text(42,r,t[1],20,gold,"l","serif")
         text(42,r+29,t[2],14,white,"l",nil,303)
         text(42,r+52,t[3],14,soft,"l",nil,303)
     end
-    btn("close",66,y+478,258,46,"去挑一颗","jade")
+    btn("close",66,y+518,258,46,"知道了","jade")
 end
 function M.draw(app)
     local m,s=app.modal,app.s
@@ -111,15 +240,43 @@ function M.draw(app)
             P.icon("next",331,yy+40,gold)
             P.hit("skill"..i,37,yy,316,85,"skill",i)
         end
+    elseif m=="arena" then arena(app)
+    elseif m=="catalog" then catalog(app)
+    elseif m=="sealed" then
+        local y=box(app,"原封青皮",342,false)
+        local w=s.sealed[app.greenIndex]
+        line(y+105,D.title(w).."  ·  "..string.format("%.1f mm   %d g",w.outer,w.grams),gold,18)
+        line(y+146,w.clue.."，"..w.skin,white)
+        line(y+184,"已付 "..P.money(w.cost).." 金币，取出不再扣款",jade)
+        line(y+220,"原封保存，内部品相不变",soft)
+        btn("cancelStored",39,y+264,128,49,"继续存放","dark")
+        btn("openStored",177,y+264,174,49,"取出开皮","lacquer")
+    elseif m=="raceMenu" then
+        local y=box(app,"竞技场 · 比赛中",316)
+        line(y+110,"第 "..s.opened.." 颗   ·   剩余 "..(12-s.opened).." 颗",gold,18)
+        line(y+149,"返回经营会保留比赛进度",soft)
+        btn("close",39,y+214,140,49,"继续比赛","jade")
+        btn("toBusiness",190,y+214,162,49,"暂停回市集","dark")
+    elseif m=="cards" then cards(app)
+    elseif m=="cardConfirm" then
+        local w=app.cardTarget
+        local pair=G.cardPair(w)
+        local y=box(app,"使用配对卡？",342)
+        line(y+111,D.title(w).."   ·   "..D.grade(w),gold,20)
+        line(y+153,string.format("边 %.1f    肚 %.1f    高 %.1f mm",w.edge,w.belly,w.height),soft)
+        line(y+196,"配成一对后价值 "..P.money(pair.value).." 金币",jade,18)
+        line(y+235,"消耗一张卡，原核桃和新核桃一起入库",soft,14)
+        btn("close",39,y+266,127,49,"重选","dark")
+        btn("useCard",179,y+266,172,49,"确认配对",app.rank.busy and "dull" or "lacquer")
     elseif m=="rank" then rank(app)
     elseif m=="settings" then prefs(app)
     elseif m=="help" then help(app)
     elseif m=="notes" then
-        local y=box(app,"更新公告",378)
+        local y=box(app,"更新公告",410)
         local note=Notes.Latest()
         line(y+104,note.date.."    "..note.title,gold,18)
-        for i,str in ipairs(note.items) do text(43,y+114+36*i,"·   "..str,15,white,"l",nil,304) end
-        btn("close",75,y+305,240,45,"知道了","jade")
+        for i,str in ipairs(note.items) do text(43,y+119+math.min(36,202/#note.items)*i,"·   "..str,15,white,"l",nil,304) end
+        btn("close",75,y+343,240,45,"知道了","jade")
     elseif m=="restart" then
         local y=box(app,"放弃本局？",304)
         line(y+113,"当前这局的资金和核桃都会清空",red,17)

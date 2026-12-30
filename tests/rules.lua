@@ -1,4 +1,5 @@
 local G=require("Walnut/GameState")
+local Rub=require("Walnut/Rub")
 local D=require("Walnut/Data")
 local function run(seed,policy)
     local s=G.new(seed)
@@ -19,11 +20,14 @@ local function run(seed,policy)
         check()
         assert(G.cut(s) and not G.cut(s) and not G.leave(s))
         local w=s.current
+        for pass=1,3 do Rub.stamp(s,0,1,0,.33,22,true) end
+        local bid=G.offer(w)
         check()
-        if policy=="bid" or (policy=="read" and (w.bid>w.cost*1.24 or w.spots>.8 and w.bid>w.cost*.67)) then
+        if policy=="bid" or (policy=="read" and (bid>w.cost*1.24 or w.spots>.8 and bid>w.cost*.67)) then
             assert(G.dispose(s,false))
         else
-            assert(G.strip(s) and not G.strip(s))
+            assert(G.strip(s) and not G.strip(s) and not G.dispose(s,false))
+            assert(G.finishClean(s) and not G.finishClean(s))
             if w.value>=w.cost*3 then big=big+1 end
             if w.value<w.cost*.25 then ruin=ruin+1 end
             local save=policy=="pair" and D.validForPair(w) and s.cash>w.cost*.7
@@ -90,7 +94,7 @@ local look=D.tipClue(old)
 assert(D.tipRibs(old)==3 and old.ribs==2)
 specimen=cjson.decode(cjson.encode(specimen))
 assert(G.valid(specimen) and D.tipClue(specimen.current)==look)
-assert(G.strip(specimen) and D.grade(specimen.current)=="两棱半")
+assert(G.strip(specimen) and G.finishClean(specimen) and D.grade(specimen.current)=="两棱半")
 local full=cjson.decode(cjson.encode(old))
 full.shortRib=nil
 assert(not D.pair(full,old,{}))

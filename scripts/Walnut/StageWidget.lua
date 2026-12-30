@@ -1,10 +1,20 @@
 -- A standing orthographic camera, one layer of uncut fruit and independently animated peel sectors.
 local Stage = {}
+local Care=require("Walnut/Care")
+local Shape=require("Walnut/Shape")
 local Rub=require("Walnut/Rub")
+local Compare=require("Walnut/Compare")
 local sin, cos, min, max, pi = math.sin, math.cos, math.min, math.max, math.pi
 local paths = {
     "Models/Pit1.mdl","Models/Pit2.mdl","Models/Pit3.mdl","Models/Pit4.mdl",
-    "Models/Pit5.mdl","Models/Pit6.mdl","Models/Pit7.mdl","Models/Pit8.mdl","Models/Pit9.mdl",
+    "Models/Pit5.mdl","Models/Pit6.mdl","Models/Pit7.mdl","Models/Pit8.mdl","Models/Pit9.mdl","Models/Pit10.mdl","Models/Pit11.mdl",
+}
+-- The warehouse can show twelve pieces at once. Their low-resolution meshes
+-- are sampled from the same carved surfaces and carry both material masks.
+local drawerPaths = {
+    "Models/DrawerPit1.mdl","Models/DrawerPit2.mdl","Models/DrawerPit3.mdl","Models/DrawerPit4.mdl",
+    "Models/DrawerPit5.mdl","Models/DrawerPit6.mdl","Models/DrawerPit7.mdl","Models/DrawerPit8.mdl",
+    "Models/DrawerPit9.mdl","Models/DrawerPit10.mdl","Models/DrawerPit11.mdl",
 }
 local slices = {"Models/Peel0.mdl","Models/Peel1.mdl","Models/Peel2.mdl",
     "Models/Peel3.mdl","Models/Peel4.mdl","Models/Peel5.mdl"}
@@ -39,10 +49,24 @@ local function actor(scene)
     for i,path in ipairs(slices) do parts[i]=mesh(root,path,skin) end
     return {node=root,cap=cap,skin=skin,core=core,green=g,pit=pit,obj=obj,stem=stem,leaf=leaf,parts=parts}
 end
+Stage.places={
+    market={"Textures/Market.png",1}, dealer={"Textures/Dealer.jpg",.81},
+    vault={"Textures/Vault.jpg",.964}, arena={"Textures/Arena.jpg",.87},
+    study={"Textures/Study.jpg",.916}, bench={"Textures/Vault.jpg",.964},
+}
+function Stage.place(key)
+    if Stage.placeKey==key then return end
+    local info=Stage.places[key]
+    local tex=cache:GetResource("Texture2D",info[1])
+    if not tex then return end
+    Stage.placeKey=key
+    Stage.bg:SetSurfaceTexture("market_tex",tex)
+    uniform(Stage.bg,"u_scene",info[2],key=="arena" and 1 or 0,key=="bench" and 2 or key=="vault" and 1 or 0,key=="study" and 1 or 0)
+end
 function Stage.init()
     local s=Scene()
     Stage.scene=s
-    s:CreateComponent("Octree")
+    Stage.octree=s:CreateComponent("Octree")
     local zone=s:CreateChild("Room"):CreateComponent("Zone")
     zone.boundingBox=BoundingBox(Vector3(-60,-60,-60),Vector3(60,60,60))
     zone.fogStart,zone.fogEnd=40,80
@@ -56,27 +80,35 @@ function Stage.init()
     renderer:SetViewport(0,vp)
     Stage.camera,Stage.vp=camera,vp
     local bg=material("Shaders/BLGL/Market.shader")
-    local tex=cache:GetResource("Texture2D","Textures/Market.png")
-    -- Market.xml carries the sRGB flag at texture creation.
-    bg:SetSurfaceTexture("market_tex",tex)
+    Stage.placeKey=nil
     Stage.table=mesh(s,"Models/Backdrop.mdl",bg)
     Stage.table.position=Vector3(0,0,5)
     Stage.bg=bg
+    Stage.place("market")
     local steel=material(shader)
     uniform(steel,"u_fruit",4,0,0,0)
     Stage.knife=mesh(s,"Models/Knife.mdl",steel)
     Stage.actors={actor(s),actor(s),actor(s)}
+    -- This is numeric vertex data. Read the original bytes without sRGB
+    -- conversion, mip generation or texture quality scaling.
+    Stage.relief=Texture2D:new()
+    Stage.relief:SetNumLevels(1)
+    Stage.relief:SetSRGB(false)
+    Stage.relief:SetFilterMode(FILTER_NEAREST)
+    Stage.relief:SetData(cache:GetResource("Image","Textures/ShellRelief.png"),false)
     Stage.mask=Image:new()
     Stage.mask:SetSize(Rub.W+1,Rub.H+1,4)
     Stage.texture=Texture2D:new()
     Stage.texture:SetNumLevels(1)
     Stage.texture:SetSRGB(false)
     Stage.texture:SetFilterMode(FILTER_BILINEAR)
-    Stage.maskRows={}
+    Stage.maskRows,Stage.cleanRows={},{}
     Stage.ink={}
     for i=0,63 do Stage.ink[i]=Color(i/63,0,0,1) end
     Stage.texture:SetData(Stage.mask,false)
+    Stage.actors[1].core:SetSurfaceTexture("rub_depth",Stage.texture)
     Stage.actors[1].skin:SetSurfaceTexture("rub_depth",Stage.texture)
+    Stage.thumbs={}
     Stage.light=-1
 end
 function Stage.resize(x,y,w,h,logicalH)
@@ -92,48 +124,97 @@ function Stage.layout(h)
 end
 -- Orthographic hit test in the fruit's local space, including its height and spin.
 -- The outer envelope stays selectable after the surface has been rubbed away.
-function Stage.contact(x,y)
+function Stage.contact(x,y,initial)
     local node=Stage.actors[1].node
     local p=Vector3((x-195)*.01,(Stage.h*.5-y)*.01,0)
     local a=node:WorldToLocal(p)
     local d=(node:WorldToLocal(p+Vector3(0,0,-1))-a):Normalized()
     local b=a:DotProduct(d)
     local det=1-a:DotProduct(a)+b*b
+    -- A spherical envelope alone over-picks the hollow at the stem and the
+    -- irregular rim. Confirm the initial gesture against the displayed mesh.
+    if initial and det<.38 then
+        if det<-.22 then return nil end
+        local hit=Stage.octree:RaycastSingle(Ray(p+Vector3(0,0,-5),Vector3(0,0,1)),RAY_TRIANGLE,8,DRAWABLE_GEOMETRY)
+        if not hit or not hit.drawable then return nil end
+        return node:WorldToLocal(hit.position):Normalized()
+    end
     if det<0 then return nil end
     return a+d*(math.sqrt(det)-b)
+end
+-- Only the actual shell can be rubbed. A drag starting outside rotates the model.
+function Stage.shellPoint(x,y)
+    local p=Vector3((x-195)*.01,(Stage.h*.5-y)*.01,-5)
+    local hit=Stage.octree:RaycastSingle(Ray(p,Vector3(0,0,1)),RAY_TRIANGLE,7,DRAWABLE_GEOMETRY)
+    if hit and hit.drawable then return Stage.actors[1].pit:WorldToLocal(hit.position):Normalized() end
 end
 local function upload(r)
     if Stage.source==r and Stage.revision==r.rev then return end
     for j,row in ipairs(r.rows) do
-        if row~=Stage.maskRows[j] then
+        local clean=r.clean and r.clean[j] or false
+        if row~=Stage.maskRows[j] or clean~=Stage.cleanRows[j] then
             for i=0,Rub.W do
                 local k=i%Rub.W+1
-                Stage.mask:SetPixel(i,j-1,Stage.ink[row:byte(k)-48])
+                local ink=Stage.ink[row:byte(k)-48]
+                ink.g=clean and (clean:byte(k)-48)/63 or 1
+                Stage.mask:SetPixel(i,j-1,ink)
             end
-            Stage.maskRows[j]=row
+            Stage.maskRows[j],Stage.cleanRows[j]=row,clean
         end
     end
     Stage.texture:SetData(Stage.mask,false)
     Stage.source,Stage.revision=r,r.rev
 end
+local function shell(mat,f,idx)
+    mat:SetSurfaceTexture("shell_relief",Stage.relief)
+    uniform(mat,"u_fruit",1,f.tone,f.defect,f.seed*.001)
+    uniform(mat,"u_shape",Shape.codes(f))
+    local b=Compare.bounds(f)
+    uniform(mat,"u_min",b[1],b[3],b[5],idx-1)
+    uniform(mat,"u_max",b[2],b[4],b[6],Shape.edgeTrait(f).spread)
+end
 local function bind(o,f)
     if o.f==f then return end
     o.f=f
     o.wear=nil
-    local idx=f.shortRib and 9 or f.ribs>2 and (f.ribs+4) or f.type
+    local idx=Compare.index(f)
+    o.variant=Compare.variant(f)
     o.obj.model=cache:GetResource("Model",paths[idx])
     uniform(o.skin,"u_fruit",0,f.tint,f.spots,f.seed*.001)
-    uniform(o.core,"u_fruit",1,f.tone,f.defect,f.seed*.001)
+    shell(o.core,f,idx)
+end
+local function finish(mat,w,look,motion)
+    local water,top,low=Care.material(w,look)
+    uniform(mat,"u_care",water,top,low,motion or 0)
+end
+local piles={.91,.84,1.02,.96,.94,1.02}
+local function pileOf(f)
+    return (f.shortRib or f.ribs>2) and .95 or piles[f.type]
+end
+-- Approximate support of the oriented shell on the mat. The model origin
+-- varies by cultivar and the base is usually flatter than the crown.
+function Stage.restHeight(f,spin,yaw,tilt)
+    local t=Compare.bounds(f)
+    local base=Quaternion(tilt,yaw,0)
+    local q=spin and spin*base or base
+    local x=(q*Vector3(1,0,0)).y
+    local y=(q*Vector3(0,1,0)).y
+    local z=(q*Vector3(0,0,1)).y
+    x=x*.92*t[x>=0 and 1 or 2]
+    y=y*.92*f.height/(f.edge*(pileOf(f)+.025))*t[y>=0 and 3 or 4]
+    z=z*.92*f.belly/f.edge*1.045*t[z>=0 and 5 or 6]
+    return math.sqrt(x*x+y*y+z*z)
 end
 local function pose(o,f,x,y,r,yaw,tilt,kind,time,sweep,patina,spin)
     if o.visible~=(f~=nil) then o.node:SetDeepEnabled(f~=nil) o.visible=f~=nil end
     if not f then return end
     bind(o,f)
     local green=kind=="green"
-    local bare=kind=="bare"
+    local wash=kind=="wash"
+    local bare=kind=="bare" or wash
     local lifting=kind=="split"
     local strip=kind=="strip"
-    local rub=not bare and not green and (f.rub or (strip and o.wear)) or nil
+    local rub=(wash or not bare) and not green and (f.rub or (strip and o.wear)) or nil
     if rub then upload(rub) end
     if o.wear~=rub then
         o.wear=rub
@@ -162,11 +243,15 @@ local function pose(o,f,x,y,r,yaw,tilt,kind,time,sweep,patina,spin)
         local unveil=bare and 1 or strip and min(1,time/.62) or 0
         local k=.714+.206*unveil
         local shape=f.height/f.edge
-        local pile=(f.shortRib or f.ribs>2) and .95 or ({.91,.84,1.02,.96,.94,1.02})[f.type]
+        local pile=pileOf(f)
         local height=.89/(pile+.059)
         local natural=.92*shape/(f.form*(pile+.025))
-        o.pit.scale=Vector3(k,height+(natural-height)*unveil,k*f.belly/f.edge*1.045)
-        uniform(o.core,"u_finish",patina and 1 or unveil<.72 and (rub and -2 or -1) or 0,sweep or -2,sweep and .75 or 0,f.pattern)
+        local py,pz=height+(natural-height)*unveil,k*f.belly/f.edge*1.045
+        o.pit.scale=Vector3(k,py,pz)
+        local wet=rub and rub.clean and (wash and 1-Stage.sweepClean or 1) or 0
+        uniform(o.core,"u_pulp",k,py,pz,wet)
+        uniform(o.core,"u_finish",o.variant,sweep or -2,sweep and .75 or 0,f.pattern)
+        finish(o.core,f,kind~="bare" and "wet" or patina,Stage.motion)
     end
     for i,part in ipairs(o.parts) do
         local t=strip and min(1,max(0,(time-.035*math.abs(4-i))/.51)) or 0
@@ -186,7 +271,62 @@ function Stage.cutLine(r,cy)
     -- Projection of the front lip of the transverse cut, at a 17 degree pitch.
     return 195-.45*r,195+.45*r,cy-.795*r
 end
+-- Inventory miniatures use the very same shell, shape and pigment as inspection.
+-- Only the visible six slots allocate nodes, and use a shared orthographic camera.
+local function preview(id,w,green,x,y,r)
+    local item=Stage.thumbs[id]
+    if not w then if item then item.root.enabled=false end return end
+    if not item then
+        local mat=material(shader)
+        local n,obj=mesh(Stage.scene,"Models/Green.mdl",mat)
+        item={root=n,obj=obj,mat=mat}
+        Stage.thumbs[id]=item
+    end
+    item.root.enabled=true
+    if item.w~=w or item.green~=green then
+        item.w,item.green=w,green
+        local mat=item.mat
+        if green then
+            item.obj.model=cache:GetResource("Model","Models/Green.mdl")
+            uniform(mat,"u_fruit",0,w.tint,w.spots,w.seed*.001)
+        else
+            item.obj.model=cache:GetResource("Model",drawerPaths[Compare.index(w)])
+            shell(mat,w,Compare.index(w))
+            uniform(mat,"u_finish",Compare.variant(w),-2,0,w.pattern)
+        end
+    end
+    if not green then finish(item.mat,w) end
+    local scale=r*.01
+    local k=green and w.form or math.min(1.15,w.height/w.edge)
+    item.root.scale=Vector3(scale,k*scale,scale)
+    item.root.position=Vector3((x-195)*.01,(Stage.h*.5-y)*.01,-1)
+    item.root.rotation=Quaternion(-22,id%2==0 and -18 or 18,0)
+end
+local function drawSlots(drawers)
+    local now=drawers and os.time()
+    if drawers==Stage.drawers and now==Stage.thumbTime then return end
+    Stage.thumbTime=now
+    Stage.drawers=drawers
+    for j=1,6 do
+        local entry=drawers and drawers.slots[j]
+        local w=entry and entry.fruit
+        local x,y=0,0
+        if entry then x,y=entry.x+37,entry.y+entry.height*.5 end
+        local pair=w and w.b
+        preview(j*2-1,w and (w.a or w),entry and entry.sealed,x-(pair and 14 or 0),y-(pair and 10 or 0),pair and 17 or 27)
+        preview(j*2,pair,false,x+13,y+10,17)
+    end
+end
 function Stage.show(spec)
+    drawSlots(spec.drawers)
+    Stage.sweepClean=spec.sweepClean or 0
+    Stage.motion=spec.motion or 0
+    if spec.contact or Stage.touching then
+        local q=spec.contact
+        uniform(Stage.actors[1].core,"u_touch",q and q.x or 0,q and q.y or 0,q and q.z or 0,q and 1 or 0)
+        Stage.touching=q~=nil
+    end
+    Stage.place(spec.place or "market")
     local h=Stage.h
     local base,r,cy=Stage.layout(h)
     local a=Stage.actors
@@ -197,11 +337,11 @@ function Stage.show(spec)
     local dx=spec.dx or 0
     local pair=spec.pair
     local present=spec.kind=="green" and spec.left
-    local mode=pair and "pair" or present and "green" or "single"
+    local mode=spec.place=="bench" and "care" or spec.lots and "lots" or not spec.fruit and "empty" or pair and "pair" or present and "green" or "single"
     if Stage.mode~=mode or Stage.lastH~=h then
         Stage.mode,Stage.lastH=mode,h
-        uniform(Stage.bg,"u_shadow",.5,base/h,pair and .02 or .26,pair and .001 or .036)
-        uniform(Stage.bg,"u_other",pair and .264 or present and .122 or -1,pair and base/h or .437,pair and .20 or .11,pair and .031 or .017)
+        uniform(Stage.bg,"u_shadow",spec.fruit and .5 or -1,spec.lots and (base-23)/h or mode=="care" and .49 or base/h,spec.lots and .14 or pair and .02 or .26,pair and .001 or .026)
+        uniform(Stage.bg,"u_other",spec.lots and 1/6 or pair and .264 or present and .122 or -1,spec.lots and (base-23)/h or pair and base/h or .437,pair and .20 or .13,pair and .031 or .017)
     end
     if light~=Stage.light or light>0 then
         uniform(Stage.bg,"u_light",light,cy/h,t*2,0)
@@ -219,11 +359,26 @@ function Stage.show(spec)
         Stage.knife.scale=Vector3(.95,.87,.95)
         Stage.knife.rotation=Quaternion(-7+q*12,3,9-q*5)
     end
-    if pair then
-        local rad=min(87,r*.9)
-        local yy=base-rad*.91-lift
-        pose(a[1],spec.fruit,103+dx,yy,rad*size,yaw-9,tilt,"bare",t,spec.sweep,spec.patina,spec.spin)
-        pose(a[2],pair,287+dx,yy,rad*size,yaw+11,tilt,"bare",t,spec.sweep,spec.patina,spec.spin)
+    if spec.lots then
+        for i=1,3 do
+            local active=i==spec.selected
+            local radius=active and 56 or 43
+            local y=base-25-radius*(spec.lots[i].form*.94)-(active and 11 or 0)
+            pose(a[i],spec.lots[i],65+130*(i-1),y,radius,active and yaw or 16*i,-14,"green",0,nil,false,active and spec.spin or nil)
+        end
+    elseif pair and spec.overlay then
+        for i=1,3 do pose(a[i],nil) end
+    elseif pair then
+        local unit=Compare.scale(spec.fruit,pair,base,false)*size
+        local face=spec.face or 1
+        for i=1,2 do
+            local w=i==1 and spec.fruit or pair
+            local sx,sy,sz,ox,oy=Compare.fit(w,face,unit)
+            local x=(i==1 and 103 or 287)+dx-ox
+            local y=base-12+oy-lift
+            pose(a[i],w,x,y,100,yaw,tilt,"bare",t,spec.sweep,spec.patina,spec.spin)
+            a[i].pit.scale=Vector3(sx*.01,sy*.01/w.form,sz*.01)
+        end
         pose(a[3],nil)
     else
         local side=present and 37 or 0

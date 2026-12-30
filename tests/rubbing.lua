@@ -17,11 +17,18 @@ local function stamp(s,x,y,z,r,d)
     local n=math.sqrt(x*x+y*y+z*z)
     return Rub.stamp(s,x/n,y/n,z/n,r or .245,d or 63)
 end
+local function clear(s,x,y,z,rad)
+    local n=math.sqrt(x*x+y*y+z*z)
+    for i=1,4 do Rub.stamp(s,x/n,y/n,z/n,rad or .32,18,true) end
+end
 local s,w=specimen(2)
 local cash=s.cash
 assert(stamp(s,0,0,-1,.155,24) and s.stage=="knife")
 assert(not Game.dispose(s,false))
-assert(stamp(s,0,0,-1) and s.stage=="window" and w.rub.seen.front)
+assert(stamp(s,0,0,-1) and s.stage=="window" and not w.rub.seen.front)
+assert(not Rub.stamp(s,0,0,1,.4,63,true))
+clear(s,0,0,-1)
+assert(w.rub.seen.front)
 local first=Game.offer(w)
 assert(not w.rub.seen.bad and s.cash==cash)
 local mask=table.concat(w.rub.rows)
@@ -30,7 +37,9 @@ for i=1,100 do assert(not stamp(s,0,0,-1)) end
 assert(Game.offer(w)==first and revision==w.rub.rev and mask==table.concat(w.rub.rows))
 local center=w.rub.rows[1+Rub.H//2]
 assert(center:byte(1)==111 and center:byte(Rub.W)>48 and center:byte(1+Rub.W//2)==48)
-assert(stamp(s,.23,0,1) and w.rub.seen.bad)
+assert(stamp(s,.23,0,1) and not w.rub.seen.bad and Game.offer(w)==first)
+clear(s,.23,0,1)
+assert(w.rub.seen.bad)
 local damaged=Game.offer(w)
 assert(damaged<first and w.rub.events[1].key=="bad" and w.rub.events[1].delta==damaged-first)
 assert(s.cash==cash and s.opened==1)
@@ -47,18 +56,25 @@ assert(not Game.valid(corrupt))
 for _,sample in ipairs({{1,.47,-.42,1},{3,0,1,0},{4,.34,.14,.93}}) do
     s,w=specimen(sample[1])
     assert(stamp(s,sample[2],sample[3],sample[4]))
+    clear(s,sample[2],sample[3],sample[4])
     assert(w.rub.seen[sample[1]==3 and "tip" or "bad"])
-    assert(Game.strip(s) and w.rub==nil and not Game.strip(s))
+    assert(Game.strip(s) and s.stage=="clean" and not Game.strip(s) and Game.finishClean(s) and w.rub==nil)
 end
 s,w=specimen(0,true)
-assert(Game.cut(s) and not w.rub)
+assert(Game.cut(s) and not w.rub.seen.tip)
+clear(s,0,1,0)
+assert(w.rub.seen.tip)
 local initial=w.bid
-assert(stamp(s,0,.15,-1) and w.rub.cap and w.rub.seen.half and w.rub.seen.tip)
+assert(stamp(s,0,.15,-1) and w.rub.cap and not w.rub.seen.half)
+clear(s,0,.15,-1)
+assert(w.rub.seen.half and w.rub.seen.tip)
 assert(Game.offer(w)<initial)
 s,w=specimen(0)
-assert(Game.strip(s) and Game.dispose(s,true) and #s.bag==1)
+assert(Game.strip(s) and not Game.dispose(s,true) and Game.finishClean(s) and Game.dispose(s,true) and #s.bag==1)
 s,w=specimen(0)
-assert(stamp(s,0,-1,0) and w.rub.seen.base)
+assert(stamp(s,0,-1,0) and not w.rub.seen.base)
+clear(s,0,-1,0)
+assert(w.rub.seen.base)
 local pole=w.rub.rows[1]
 assert(pole==string.rep("o",Rub.W))
 for j=-8,8 do
@@ -66,6 +82,7 @@ for j=-8,8 do
     for i=0,33 do
         local theta=2*math.pi*i/34
         stamp(s,math.cos(lat)*math.sin(theta),math.sin(lat),math.cos(lat)*math.cos(theta))
+        clear(s,math.cos(lat)*math.sin(theta),math.sin(lat),math.cos(lat)*math.cos(theta),.42)
     end
 end
 assert(w.rub.area>.97 and w.rub.area<=1 and Game.offer(w)==w.value and Game.valid(s))
