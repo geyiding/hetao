@@ -35,7 +35,7 @@ local hat={
     S.thickness[2],
     edge("厚棱匀称",1.02,"老官帽看边形，厚实匀称略加价。",.36),
     S.thickness[4]}
-function S.edges(w) return w.type==3 and hat or S.thickness end
+function S.edges(w) return (w.type==3 or w.type==10) and hat or S.thickness end
 function S.edgeCode(w)
     if w.previewThickness then return w.previewThickness end
     local n=floor((w.shapeSeed or w.seed or 0)/450)%10

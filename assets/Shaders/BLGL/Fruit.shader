@@ -90,6 +90,26 @@ void vertex(){
         VERTEX.xz*=1.+(u_shape.w-2.)*.12*foot;
         if(u_shape.w>2.5) VERTEX.y=mix(VERTEX.y,u_min.y+.025,foot*.83);
         if(u_shape.w<1.5) VERTEX.y+=foot*.11*radius;
+        // Variety-specific subtle silhouette morph (u_ripe.z: 1=Shenji, 2=Gongzimao, 3=Mantianxing, 4=Hutou).
+        float vm=u_ripe.z;
+        if(vm>.5 && vm<1.5){
+            // 沈阳鸡心: heart-shaped high pointed apex + tapered lower base
+            VERTEX.y+=.16*exp(-radius*radius*10.)*smoothstep(.05,.88,h);
+            VERTEX.xz*=1.-.13*smoothstep(.15,.90,h)-.07*foot;
+        }else if(vm>=1.5 && vm<2.5){
+            // 公子帽: graceful flared ears + crisp protruding apex
+            float ear=smoothstep(.02,.65,h)*(1.-smoothstep(.65,.98,h))*smoothstep(.35,.95,abs(v_pos.x));
+            VERTEX.x*=1.+.11*ear;
+            VERTEX.y+=.11*exp(-radius*radius*14.)*shoulder;
+        }else if(vm>=2.5 && vm<3.5){
+            // 满天星狮子头: plump rounded belly & compact waist
+            float midBell=1.-smoothstep(.10,.88,abs(h));
+            VERTEX.xz*=1.+.075*midBell;
+        }else if(vm>=3.5){
+            // 麦穗虎头: bold broad square shoulders & stout stance
+            float broad=smoothstep(.05,.62,h)*(1.-smoothstep(.76,1.,h));
+            VERTEX.xz*=1.+.07*broad;
+        }
         // Keep each mesh extremum fixed so the calipers and turntable agree.
         vec3 margin=min(v_pos-u_min.xyz,u_max.xyz-v_pos);
         VERTEX=mix(v_pos,VERTEX,smoothstep(vec3(.001),vec3(.17),margin));
@@ -271,17 +291,23 @@ void fragment(){
         k=.61*max(0.,dot(N,L))+.39*large;
         rim=max(0.,dot(N,normalize(vec3(.72,.68,.44))));
         fres=1.-clamp(dot(N,V),0.,1.);
-        float sheen=.125+.51*wet+.69*glazed;
+        float trans=clamp(u_ripe.y,.45,1.);
+        float sheen=.125+.51*wet+(.44+.48*trans)*glazed;
         float shine=(.34+.66*large)*(.21+.79*crest);
         // Elongated window reflection and a softer, warm edge from the other side.
         vec3 K=normalize(vec3(-.38+.14*u_care.w,.42,-.84));
         vec3 Q=normalize(vec3(.77,.14,-.62));
         float facing=max(0.,dot(N,K));
-        float softbox=pow(facing,15.+14.*glazed);
-        float window=pow(facing,58.+53.*glazed)*(.35+.65*smoothstep(.0,.065,abs(N.x-K.x+.026)));
+        float glassSharp=1.+trans*.45*glazed;
+        float softbox=pow(facing,(15.+14.*glazed)*glassSharp);
+        float window=pow(facing,(58.+53.*glazed)*glassSharp)*(.35+.65*smoothstep(.0,.065,abs(N.x-K.x+.026)));
         float edge=pow(max(0.,dot(N,Q)),43.);
         reflection=shine*sheen*(vec3(1.,.91,.79)*(.30*softbox+.84*window)+vec3(1.,.68,.39)*.53*edge);
-        reflection+=vec3(1.,.39,.093)*pow(rim,3.)*(.09+.21*sheen)*crest;
+        // Variety-dependent jade/glass translucency subsurface glow along thin rims & crests!
+        vec3 jadeTint=st<.5?vec3(1.,.66,.18):st<1.5?vec3(1.,.46,.12):st<2.5?vec3(.96,.24,.09):vec3(.72,.38,.18);
+        float sss=pow(fres,2.25)*glazed*trans*(.38+.62*crest);
+        reflection+=jadeTint*(pow(rim,3.)*(.09+.21*sheen)*crest + .48*sss);
+        c+=jadeTint*(.11*glazed*trans*crest);
         float touch=1.-smoothstep(.04,.42,length(normalize(v_pos)-u_touch.xyz));
         reflection+=u_touch.w*touch*vec3(.19,.116,.041)*(.46+.54*crest);
         spec=0.;

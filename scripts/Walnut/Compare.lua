@@ -5,7 +5,10 @@ local Shape=require("Walnut/Shape")
 local abs,max,min=math.abs,math.max,math.min
 function C.index(w)
     if w.shortRib then return 9 end
-    if w.ribs<3 then return w.type end
+    if w.ribs<3 then
+        local v=D.varieties[w.type]
+        return (v and v.mesh) or math.min(6,math.max(1,w.type or 1))
+    end
     local rib=Shape.codes(w)
     if rib==3 then return 10 elseif rib==5 then return 11 end
     return w.ribs+4

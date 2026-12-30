@@ -118,8 +118,11 @@ return function(app)
         btn("dryFast",16,bottom,358,54,b.airy and "正在阴干..." or "快进阴干 · 开始盘玩",b.airy and "dull" or "jade")
     else
         local pct=C.progress(w)
-        text(24,meterY,"包浆养成进度 · "..st.name,14,white,"l","bold",220)
-        text(366,meterY,pct.."%",15,gold,"r","bold",80)
+        local mult=C.valueMult(w)
+        local vInfo=C.variety(w)
+        local infoStr=string.format("包浆 %d%% · 身价×%.2f（存库%d天玉化）",pct,mult,(vInfo and vInfo.patinaDays) or 6)
+        text(24,meterY,infoStr,13.5,white,"l","bold",276)
+        text(366,meterY,"¥"..P.money(C.appraise(w)),15,gold,"r","bold",86)
         P.fill(24,meterY+15,342,6,0x583E2E,210,3)
         if pct>0 then P.fill(24,meterY+15,math.max(5,342*pct/100),6,st.swatch,247,3) end
         if b.stage==5 then

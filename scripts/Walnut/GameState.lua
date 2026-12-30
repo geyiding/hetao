@@ -16,9 +16,14 @@ function G.new(seed,business)
     s.shop=D.shop(s)
     return s
 end
+function G.worth(s,w)
+    if not w then return 0 end
+    if s and s.business then return Care.appraise(w) end
+    return w.value or 0
+end
 function G.total(s)
     local n=s.cash
-    for _,w in ipairs(s.bag) do n=n+w.value end
+    for _,w in ipairs(s.bag) do n=n+G.worth(s,w) end
     return n
 end
 function G.limit(s) return G.LIMIT+(s.extraLimit or 0) end
@@ -166,7 +171,8 @@ function G.shuffle(s)
 end
 function G.sell(s,i)
     if s.stage~="market" or not s.bag[i] or s.bag[i].reserved then return false end
-    earn(s,table.remove(s.bag,i).value)
+    local item=table.remove(s.bag,i)
+    earn(s,G.worth(s,item))
     if s.business and not G.canBuy(s) and s.cash>=60 then s.rerolled=false end
     return true
 end
@@ -175,7 +181,9 @@ function G.order(s,i)
     local w=s.shop[i]
     if not w or w.cost>s.cash then return false end
     pay(s,w.cost)
-    s.bag[#s.bag+1]=table.remove(s.shop,i)
+    local bought=table.remove(s.shop,i)
+    if s.business then Care.initAging(bought) end
+    s.bag[#s.bag+1]=bought
     return true
 end
 function G.combine(s,i,j,fromShop)

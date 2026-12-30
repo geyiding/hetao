@@ -4,12 +4,23 @@ local D = {}
 local Shape=require("Walnut/Shape")
 local abs, floor, max, min = math.abs, math.floor, math.max, math.min
 D.varieties = {
-    {name="白狮子头", short="白狮子", origin="河北涞水",price=72, edge=40.8,pile=.87, risk=.21, note="矮桩宽边讨喜，早摘易出黄尖"},
-    {name="磨盘狮子头",short="磨盘", origin="北京门头沟",price=118,edge=41.5,pile=.84, risk=.19, note="闷尖矮桩，看着大也得防厚皮"},
-    {name="闷尖老官帽",short="老官帽",origin="天津蓟州",price=188,edge=42.4,pile=.99, risk=.27, note="宽边撑得开，桩越矮越难得"},
-    {name="老树四座楼",short="四座楼",origin="河北涞水",price=286,edge=42.8,pile=.91, risk=.27, note="看底座舒不舒展，大尺寸好找买家"},
-    {name="南疆石狮子头",short="南疆石",origin="河北涿鹿",price=460,edge=42,pile=.92, risk=.36, note="骨质瓷实才压手，防厚皮和阴皮"},
-    {name="深山马老四",short="马老四",origin="燕山深处",price=738,edge=42.6,pile=.98, risk=.44, note="鼓棱多出异形，野果暗伤也多"},
+    -- Keep original IDs 1..6 untouched for 100% save compatibility; new popular varieties appended as 7..10.
+    {name="白狮子头",   short="白狮子",   origin="河北涞水",   price=72,  edge=40.8, pile=.87, risk=.21, mesh=1, morph=0, patinaStyle=1, translucency=.74, patinaDays=4,  patinaBonus=1.55, patinaDesc="上色极快，走温润鸡油蜜蜡黄", note="矮桩宽边讨喜，早摘易出黄尖"},
+    {name="磨盘狮子头", short="磨盘",     origin="北京门头沟", price=118, edge=41.5, pile=.84, risk=.19, mesh=2, morph=0, patinaStyle=2, translucency=.68, patinaDays=5,  patinaBonus=1.60, patinaDesc="厚实稳重，走冰糖琥珀橘棕", note="闷尖矮桩，看着大也得防厚皮"},
+    {name="闷尖老官帽", short="老官帽",   origin="天津蓟州",   price=188, edge=42.4, pile=.99, risk=.27, mesh=3, morph=0, patinaStyle=2, translucency=.82, patinaDays=6,  patinaBonus=1.70, patinaDesc="薄边透光，盘透泛琉璃琥珀光", note="宽边撑得开，桩越矮越难得"},
+    {name="老树四座楼", short="四座楼",   origin="河北涞水",   price=286, edge=42.8, pile=.91, risk=.27, mesh=4, morph=0, patinaStyle=3, translucency=.76, patinaDays=6,  patinaBonus=1.75, patinaDesc="油性足挂瓷快，走温润玛瑙红", note="看底座舒不舒展，大尺寸好找买家"},
+    {name="南疆石狮子头",short="南疆石",  origin="河北涿鹿",   price=460, edge=42.0, pile=.92, risk=.36, mesh=5, morph=0, patinaStyle=3, translucency=1.00, patinaDays=10, patinaBonus=2.00, patinaDesc="慢工出奇迹，盘透呈顶级玻璃底玉化", note="骨质瓷实才压手，防厚皮和阴皮"},
+    {name="深山马老四", short="马老四",   origin="燕山深处",   price=738, edge=42.6, pile=.98, risk=.44, mesh=6, morph=0, patinaStyle=4, translucency=.58, patinaDays=9,  patinaBonus=1.85, patinaDesc="野果油重，走沉香紫金老包浆", note="鼓棱多出异形，野果暗伤也多"},
+    -- Newly expanded popular market varieties (7..10):
+    {name="沈阳鸡心",   short="沈鸡",     origin="辽宁沈阳",   price=152, edge=39.6, pile=1.02,risk=.22, mesh=3, morph=1, patinaStyle=3, translucency=.88, patinaDays=3,  patinaBonus=1.65, patinaDesc="心形高尖，上色飞快呈水透樱桃玛瑙", note="直播间热款，高尖饱满易红透"},
+    {name="满天星狮子头",short="满天星",  origin="河北涞水",   price=235, edge=41.8, pile=.86, risk=.24, mesh=1, morph=3, patinaStyle=1, translucency=.75, patinaDays=5,  patinaBonus=1.68, patinaDesc="细密点纹，走莹润姜黄蜜蜡色", note="圆肚矮桩配细密星纹，手感极佳"},
+    {name="麦穗虎头",   short="麦穗虎头", origin="北京平谷",   price=355, edge=42.5, pile=.93, risk=.30, mesh=4, morph=4, patinaStyle=3, translucency=.70, patinaDays=7,  patinaBonus=1.80, patinaDesc="四大名核之一，粗筋厚瓷深枣红", note="纹路如饱满麦穗，宽肩厚实大气"},
+    {name="公子帽",     short="公子帽",   origin="天津蓟州",   price=410, edge=42.9, pile=.98, risk=.32, mesh=3, morph=2, patinaStyle=2, translucency=.92, patinaDays=8,  patinaBonus=1.90, patinaDesc="四大名核之一，大耳薄边泛玉化琉璃光", note="飘逸大耳出尖俏丽，玻璃底极品"},
+}
+D.tierPools={
+    {1, 2, 7},          -- Band 1: affordable classics + Shenji
+    {3, 8, 4, 9},       -- Band 2: mid-high classics + Mantianxing / Hutou
+    {10, 5, 6},         -- Band 3: top-tier Gongzimao / Nanjiangshi / Malaosi
 }
 D.guarantees = {
     [0] = {short="不保熟", name="不保熟 · 赌毛果", rule="便宜两成自担夹生/糠籽，细看皮色与分量"},
@@ -504,7 +515,11 @@ function D.basket(s)
     for i=#s.bag,1,-1 do if D.validForPair(s.bag[i]) then candidate=s.bag[i] break end end
     if candidate and s.cash>1.1*D.varieties[candidate.type].price and chance(s,.17) then event=6 end
     s.event=event
-    local ids={int(s,1,2),int(s,3,4),int(s,5,6)}
+    local ids={}
+    for slot=1,3 do
+        local pool=D.tierPools[slot]
+        ids[slot]=pool[int(s,1,#pool)]
+    end
     local a={}
     for i=1,3 do
         local typ=event==6 and candidate.type or ids[i]
@@ -598,7 +613,7 @@ function D.shop(s)
     for i=1,3 do
         local a=target and (i==2 and target or candidates[int(s,1,#candidates)])
         local use=a and (i==2 or chance(s,.38))
-        local w=D.fruit(s,use and a.type or int(s,1,6),1,true)
+        local w=D.fruit(s,use and a.type or int(s,1,#D.varieties),1,true)
         w.retail=true
         if use and (i==2 and (not s.taughtPair or chance(s,.26)) or chance(s,.09)) then
             local spread=not s.taughtPair and 1.18 or range(s,.48,2.35)

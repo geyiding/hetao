@@ -1,5 +1,6 @@
 -- A standing orthographic camera, one layer of uncut fruit and independently animated peel sectors.
 local Stage = {}
+local Data=require("Walnut/Data")
 local Care=require("Walnut/Care")
 local Shape=require("Walnut/Shape")
 local Rub=require("Walnut/Rub")
@@ -176,10 +177,16 @@ local function upload(r)
     Stage.texture:SetData(Stage.mask,false)
     Stage.source,Stage.revision=r,r.rev
 end
+local function varietyShaderParams(f)
+    local v=Data.varieties[f.type or 1]
+    local trans=(v and v.translucency) or .75
+    local morph=((f.ribs or 2)<3 and not f.shortRib and v and v.morph) or 0
+    return Care.style(f)-1, trans, morph, f.ripe or 0
+end
 local function shell(mat,f,idx)
     mat:SetSurfaceTexture("shell_relief",Stage.relief)
     uniform(mat,"u_fruit",1,f.tone,f.defect,f.seed*.001)
-    uniform(mat,"u_ripe",Care.style(f)-1,0,0,f.ripe or 0)
+    uniform(mat,"u_ripe",varietyShaderParams(f))
     uniform(mat,"u_shape",Shape.codes(f))
     local b=Compare.bounds(f)
     uniform(mat,"u_min",b[1],b[3],b[5],idx-1)
@@ -202,11 +209,11 @@ end
 local function finish(mat,w,look,motion)
     local water,top,low=Care.material(w,look)
     uniform(mat,"u_care",water,top,low,motion or 0)
-    uniform(mat,"u_ripe",Care.style(w)-1,0,0,w.ripe or 0)
+    uniform(mat,"u_ripe",varietyShaderParams(w))
 end
-local piles={.91,.84,1.02,.96,.94,1.02}
+local piles={.91,.84,1.02,.96,.94,1.02,1.03,.86,.95,1.01}
 local function pileOf(f)
-    return (f.shortRib or f.ribs>2) and .95 or piles[f.type]
+    return (f.shortRib or f.ribs>2) and .95 or (piles[f.type] or .95)
 end
 -- Approximate support of the oriented shell on the mat. The model origin
 -- varies by cultivar and the base is usually flatter than the crown.
@@ -330,7 +337,7 @@ local SLOT_BGS={
 }
 local function slotTier(entry)
     if entry.sealed then return "sealed" end
-    local v=(entry.fruit and entry.fruit.value) or 0
+    local v=(entry.fruit and Care.appraise(entry.fruit)) or 0
     if v>=6000 then return "legendary" end
     if v>=2000 then return "epic" end
     if v>=600 then return "rare" end

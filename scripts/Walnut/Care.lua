@@ -1,10 +1,10 @@
--- Cosmetic patina belongs to the individual shell, including after pairing.
--- Simplified single-gesture progressive patina with 4 authentic Wenwan color palettes.
+-- Cosmetic + real-time aging patina system with variety-specific color, translucency & value appreciation.
+local Data=require("Walnut/Data")
 local C={AIR=180,BASE=100,MAX=1000}
-local min,max=math.min,math.max
+local min,max,floor=math.min,math.max,math.floor
 C.stages={"新剥","白茬","走色","挂瓷","包浆"}
 
--- 4 authentic Wenwan patina finishes (no longer locked to harsh blood-red).
+-- 4 authentic Wenwan patina finishes.
 C.styles={
     {
         id=1, name="蜜蜡黄", tag="干手慢盘 · 鸡油蜜蜡", finish="蜜蜡温润",
@@ -28,15 +28,17 @@ C.styles={
     },
 }
 
-local defaultStyleByVariety={1, 2, 2, 3, 3, 4}
+function C.variety(w)
+    return Data.varieties[(w and w.type) or 1] or Data.varieties[1]
+end
 
 function C.style(w)
     if not w then return 2 end
     local s=w.patinaStyle
     if type(s)=="number" and s>=1 and s<=#C.styles then return s end
-    local base=defaultStyleByVariety[w.type or 1] or 2
-    -- Light-toned shells naturally lean toward honey-amber; darker shells toward warm brown.
-    if base==2 and (w.tone or .5)<.32 then return 1 end
+    local v=C.variety(w)
+    local base=(v and v.patinaStyle) or 2
+    if base==2 and (w.tone or .5)<.30 then return 1 end
     return base
 end
 
@@ -45,17 +47,28 @@ function C.styleInfo(w)
 end
 
 function C.fresh(w,now)
-    w.airUntil=(now or os.time())+C.AIR
+    local t=now or os.time()
+    w.airUntil=t+C.AIR
+    w.careStamp=w.airUntil
+end
+
+function C.initAging(w,now)
+    if not w then return end
+    if w.b then C.initAging(w.a,now) C.initAging(w.b,now) return end
+    if not w.careStamp then
+        w.careStamp=now or os.time()
+    end
 end
 
 function C.wet(w,now)
-    if not w.airUntil then return 0 end
+    if not w or not w.airUntil then return 0 end
     return min(1,max(0,(w.airUntil-(now or os.time()))/C.AIR))
 end
 
-function C.dry(w)
-    if not w.airUntil then return false end
+function C.dry(w,now)
+    if not w or not w.airUntil then return false end
     w.airUntil=nil
+    w.careStamp=now or os.time()
     return true
 end
 
@@ -64,18 +77,43 @@ local function valid(v,limit)
 end
 
 function C.valid(w)
-    return valid(w.airUntil,9999999999) and valid(w.ridge,C.MAX) and valid(w.furrow,C.MAX)
+    return valid(w.airUntil,9999999999) and valid(w.careStamp,9999999999)
+        and valid(w.ridge,C.MAX) and valid(w.furrow,C.MAX)
         and (w.patinaStyle==nil or (type(w.patinaStyle)=="number" and w.patinaStyle>=1 and w.patinaStyle<=#C.styles and w.patinaStyle%1==0))
 end
 
-function C.progress(w)
-    local a,b=w.ridge or 0,w.furrow or 0
-    return math.floor((a+b)/(2*C.MAX)*100+.5)
+-- Compute real-time effective ridge/furrow including passive real-world-day warehouse aging!
+function C.effective(w,now)
+    if not w then return 0,0,0 end
+    local t=now or os.time()
+    local r,b=w.ridge or 0,w.furrow or 0
+    if C.wet(w,t)>0 then return r,b,0 end
+    local stamp=w.careStamp or w.airUntil
+    if not stamp or stamp>=t then return r,b,0 end
+    local days=max(0,(t-stamp)/86400)
+    local v=C.variety(w)
+    local daysFull=(v and v.patinaDays) or 6
+    local autoPts=floor(min(C.MAX,days/daysFull*C.MAX)+.5)
+    return min(C.MAX,r+autoPts), min(C.MAX,b+autoPts), days
+end
+
+function C.daysAged(w,now)
+    local _,_,days=C.effective(w.a or w,now)
+    return days
+end
+
+function C.progress(w,now)
+    if not w then return 0 end
+    if w.b then
+        return floor((C.progress(w.a,now)+C.progress(w.b,now))*.5+.5)
+    end
+    local r,b=C.effective(w,now)
+    return floor((r+b)/(2*C.MAX)*100+.5)
 end
 
 function C.stage(w,now)
     if C.wet(w,now)>0 then return 1 end
-    local a,b=w.ridge or 0,w.furrow or 0
+    local a,b=C.effective(w,now)
     local lo=min(a,b)
     if lo>=C.MAX then return 5 end
     if lo>=550 then return 4 end
@@ -83,42 +121,63 @@ function C.stage(w,now)
     return 2
 end
 
-function C.label(w)
-    local a=C.stage(w.a or w)
-    if w.b and a~=C.stage(w.b) then return "盘色不同" end
+function C.label(w,now)
+    local a=C.stage(w.a or w,now)
+    if w.b and a~=C.stage(w.b,now) then return "盘色不同" end
     return C.stages[a]
 end
 
--- Legacy helpers kept for test compatibility, without dead-locking manual play.
-function C.limit(w,tool)
-    return C.MAX
+-- Value appreciation multiplier from patina (white base = 1.00, full patina = 1.55x..2.00x by variety!).
+function C.valueMult(w,now)
+    if not w or (w.value or 0)<=0 then return 1.0 end
+    if w.b then
+        local ma=C.valueMult(w.a,now)
+        local mb=C.valueMult(w.b,now)
+        local avg=(ma+mb)*.5
+        -- Both sides fully patinated earn an extra +10% "双核同玉" bonus!
+        if C.stage(w.a,now)==5 and C.stage(w.b,now)==5 then avg=avg*1.10 end
+        return floor(avg*100+.5)/100
+    end
+    local prog=C.progress(w,now)/100
+    if prog<=.01 then return 1.0 end
+    local v=C.variety(w)
+    local maxB=(v and v.patinaBonus) or 1.60
+    local mult=1.0+(maxB-1.0)*(prog^1.15)
+    return floor(mult*100+.5)/100
 end
 
-function C.nextTool(w)
-    return "hand"
+-- Live selling/appraised value including patina appreciation (base w.value stays untouched for accounting/pairing).
+function C.appraise(w,now)
+    if not w or (w.value or 0)<=0 then return 0 end
+    return floor(w.value*C.valueMult(w,now)+.5)
 end
 
--- Smooth single-gesture patina progression:
--- Rubbing advances both projecting ridges and recessed furrows harmoniously
--- (ridges warm slightly earlier, furrows catch up smoothly — zero frustrating locks!).
+-- Legacy helpers kept for test compatibility.
+function C.limit(w,tool) return C.MAX end
+function C.nextTool(w) return "hand" end
+
+-- Smooth single-gesture patina progression (works alongside passive real-world-day aging).
 function C.stroke(w,tool,points,now)
     if w.reserved or w.b or C.wet(w,now)>0 or points<1 then return false end
-    local r,b=w.ridge or 0,w.furrow or 0
-    if r>=C.MAX and b>=C.MAX then return false end
-    local step=math.max(1,math.floor(points))
+    local t=now or os.time()
+    local er,eb=C.effective(w,t)
+    if er>=C.MAX and eb>=C.MAX then return false end
+    -- Bake any passive aging elapsed so far into ridge/furrow and reset stamp cleanly.
+    w.ridge,w.furrow=er,eb
+    w.careStamp=t
+    local r,b=w.ridge,w.furrow
+    local step=max(1,floor(points))
     local nr,nb
     if tool=="brush" then
         nb=min(C.MAX,b+step)
-        nr=min(C.MAX,r+math.floor(step*.65+.5))
+        nr=min(C.MAX,r+floor(step*.65+.5))
     elseif tool=="hand" then
         nr=min(C.MAX,r+step)
-        -- Furrows follow naturally so players never hit a confusing stall wall.
-        local catchup=r>b and math.max(step,math.floor((r-b)*.22)+step) or step
-        nb=min(C.MAX,b+math.floor(catchup*.92+.5))
+        local catchup=r>b and max(step,floor((r-b)*.22)+step) or step
+        nb=min(C.MAX,b+floor(catchup*.92+.5))
     else
-        -- Unified effortless patina gesture ("rub" / auto).
         nr=min(C.MAX,r+step)
-        nb=min(C.MAX,b+(r>=120 and step or math.floor(step*.85+.5)))
+        nb=min(C.MAX,b+(r>=120 and step or floor(step*.85+.5)))
     end
     if nr<=r and nb<=b then return false end
     w.airUntil=nil
@@ -127,12 +186,13 @@ function C.stroke(w,tool,points,now)
     return true
 end
 
-function C.material(w,look)
+function C.material(w,look,now)
     if look==true then return 0,1,1 end
     if look=="raw" then return 0,0,0 end
     if look=="wet" then return 1,0,0 end
-    local wet=type(look)=="number" and look or C.wet(w)
-    local r,b=(w.ridge or 0)/C.MAX,(w.furrow or 0)/C.MAX
+    local wet=type(look)=="number" and look or C.wet(w,now)
+    local er,eb=C.effective(w,now)
+    local r,b=er/C.MAX,eb/C.MAX
     return wet,r*.86+b*.14,b*.95+r*.05
 end
 

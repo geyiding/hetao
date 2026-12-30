@@ -152,9 +152,15 @@ local function drawMatchHalo(app,a,b,pair,pct,isExisting,pairSwap,base)
     P.polygon({bx+8,by,bx+bw-8,by,bx+bw,by+8,bx+bw,by+bh-8,bx+bw-8,by+bh,bx+8,by+bh,bx,by+bh-8,bx,by+8},accent,245,high and 2.0 or 1.3)
     local pctText=shownPct>0 and string.format("%.1f%%",shownPct) or "--"
     text(195,by+18,pctText,25,not valid and red or high and 0xFFF2B8 or white,nil,"bold",108,255,true)
-    local title=isExisting and (pair and pair.grade or "") or (pair and pair.grade or "配不上")
-    local multTxt=pair and pair.mult and (" · ×"..string.format("%.2f",pair.mult)) or ""
-    text(195,by+36,title..multTxt,11,accent,nil,"bold",110)
+    if not isExisting then
+        local title=(pair and pair.grade) or (a.type~=b.type and "品种不同") or (a.ribs~=b.ribs and "棱数不同") or "尺寸差太大"
+        local multTxt=pair and pair.mult and (" · ×"..string.format("%.2f",pair.mult)) or ""
+        text(195,by+36,title..multTxt,11,accent,nil,"bold",110)
+    else
+        local title=(pair and pair.grade) or ""
+        local multTxt=pair and pair.mult and (" · ×"..string.format("%.2f",pair.mult)) or ""
+        text(195,by+36,title..multTxt,11,accent,nil,"bold",110)
+    end
 
     -- Emotional comparison banner right below the emblem during active trial / swap.
     if not isExisting then
@@ -684,6 +690,7 @@ local function goods(app,base,r,cy,topY,act)
         local better=G.betterForPair(s,app.index)
         local hasSwapCands=(not w.card and not w.reserved) and (#G.candidates(s,w.a,app.index,false)>0 or #G.candidates(s,w.b,app.index,false)>0)
         if not w.card and not w.reserved then
+            local sellAmt=G.worth(s,w)
             if s.business then button("care",12,act,98,56,"盘玩养护","jade",nil,nil,15)
             else button("patina",12,act,98,56,app.patina and "看白茬" or "包浆","dark",nil,nil,15) end
             if hasSwapCands then
@@ -691,11 +698,12 @@ local function goods(app,base,r,cy,topY,act)
             else
                 button("splitPair",117,act,114,56,"拆对重配","dark",nil,nil,15)
             end
-            button("sellBag",238,act,140,56,"卖一对 ¥"..money(w.value),"lacquer",nil,nil,15)
+            button("sellBag",238,act,140,56,"卖一对 ¥"..money(sellAmt),"lacquer",nil,nil,15)
         else
+            local sellAmt=G.worth(s,w)
             if s.business then mainAction("care",16,132,act,"盘玩养护","jade")
             else mainAction("patina",16,132,act,app.patina and "看白茬" or "包浆预览","dark") end
-            mainAction("sellBag",159,215,act,"卖一对  "..money(w.value),"lacquer")
+            mainAction("sellBag",159,215,act,"卖一对  "..money(sellAmt),"lacquer")
         end
     elseif match then
         local cands=G.candidates(s,w,app.index,shop)
@@ -723,11 +731,12 @@ local function goods(app,base,r,cy,topY,act)
         tagLine(D.grade(w).."   ·   "..D.reason(w),y+d*3.02,white)
         tagLine(shop and "有自己开的单只，才能试配成品" or D.validForPair(w) and "两颗同品种、近尺寸的核桃才有机会" or "有硬伤或未熟透，单只折现更合适",y+d*4)
         local cands=not shop and G.candidates(s,w,app.index,false) or {}
+        local liveAmt=shop and w.value or G.worth(s,w)
         if not shop and s.business then
             local canMatch=app.single and #cands>0
             mainAction("care",16,canMatch and 103 or 132,act,"盘玩养护","jade",not w.reserved)
             if canMatch then mainAction("showMatch",127,83,act,"试配","gold") end
-            mainAction("sellBag",canMatch and 218 or 159,canMatch and 156 or 215,act,"卖出  "..money(w.value),"lacquer",not w.reserved)
+            mainAction("sellBag",canMatch and 218 or 159,canMatch and 156 or 215,act,liveAmt>0 and ("卖出  "..money(liveAmt)) or "丢弃 ¥0",liveAmt>0 and "lacquer" or "dark",not w.reserved)
             return
         elseif not shop and app.single and #cands>0 then
             mainAction("showMatch",16,121,act,"匣内试配","jade")

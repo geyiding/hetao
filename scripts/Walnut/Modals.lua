@@ -177,7 +177,7 @@ local function catalog(app)
             local w,x,t,sz=slot.fruit,slot.x,slot.y,slot.size
             local selected=(layout.selected==slot)
             local right,bot=x+sz,t+sz
-            local val=(not slot.sealed and w.value) or 0
+            local val=(not slot.sealed and Care.appraise(w)) or 0
             local tierCol=slot.sealed and jade
                 or val>=6000 and 0xFF7B59
                 or val>=2000 and gold
@@ -254,6 +254,8 @@ local function catalog(app)
     elseif w.b then
         local pct=D.pairPct(w)
         local pctCol=pct>=95.5 and gold or jade
+        local liveVal=Care.appraise(w)
+        local patMult=Care.valueMult(w)
         text(26,cy+25,D.title(w.a).." · "..w.grade,20,white,"l","serif",218)
         P.fill(248,cy+13,118,24,pct>=95.5 and 0x6E3E0B or 0x134B3C,238,6)
         text(307,cy+25,string.format("匹配度 %.1f%%",pct),13.5,pctCol,nil,"bold",112)
@@ -261,17 +263,21 @@ local function catalog(app)
         local de=math.abs(w.a.edge-w.b.edge)
         local db=math.abs(w.a.belly-w.b.belly)
         local dh=math.abs(w.a.height-w.b.height)
-        text(26,cy+62,string.format("单(¥%s+¥%s)×%.2f = 合价 ¥%s（+%s）",P.money(w.a.value),P.money(w.b.value),w.mult or 1,P.money(w.value),P.money(w.gain)),13.5,gold,"l","bold",342)
-        text(26,cy+85,string.format("三围差：边 %.1f  肚 %.1f  高 %.1f mm   ·   %s",de,db,dh,Care.label(w)),13,white,"l",nil,338)
+        local valDesc=patMult>1.005
+            and string.format("现值 ¥%s（包浆×%.2f · 裸价¥%s）",P.money(liveVal),patMult,P.money(w.value))
+            or string.format("单(¥%s+¥%s)×%.2f = 合价 ¥%s（+%s）",P.money(w.a.value),P.money(w.b.value),w.mult or 1,P.money(w.value),P.money(w.gain))
+        text(26,cy+62,valDesc,13.5,gold,"l","bold",342)
+        text(26,cy+85,string.format("三围差：边 %.1f  肚 %.1f  高 %.1f mm · %s(%d%%)",de,db,dh,Care.label(w),Care.progress(w)),13,white,"l",nil,338)
         if sel.better then
             P.fill(24,cy+103,342,26,0x5E2812,225,6)
             text(195,cy+116,string.format("发现更绝配！库中单只换伴可达 %.1f%%（+%.1f%%）",sel.better.newPair.matchPct,sel.better.deltaPct),12.5,0xFFE8A6,nil,"bold",332)
         else
-            text(26,cy+114,w.card and "配对卡天造双生 · 已达 100% 满配" or "进入对子台可细看叠比，也可随时拆对换伴重配",12.5,soft,"l",nil,338)
+            local vInfo=D.varieties[w.a.type or 1]
+            text(26,cy+114,w.card and "配对卡天造双生 · 存库按天数自动上色增值" or (vInfo and (vInfo.patinaDesc.."（满包浆×"..string.format("%.2f",vInfo.patinaBonus).."）") or "存库按天数自动上色增值"),12.5,soft,"l",nil,338)
         end
         btn("catCare",24,btnY,104,44,"盘玩养护","jade","catalogCare",sel.idx,14)
         btn("catPair",136,btnY,116,44,sel.better and "换伴提配 ↑" or (w.card and "鉴赏对子" or "对子/换伴"),sel.better and "gold" or "ink","selectStock",sel.idx,14)
-        btn("catSell",260,btnY,106,44,"卖一对","lacquer","catalogSell",sel.idx,14)
+        btn("catSell",260,btnY,106,44,"卖 ¥"..P.money(liveVal),"lacquer","catalogSell",sel.idx,13.5)
     else
         local cands=G.candidates(s,w,sel.idx,false)
         local bestPct=0
@@ -282,22 +288,29 @@ local function catalog(app)
                 if c.pct>bestPct then bestPct=c.pct end
             end
         end
+        local liveVal=Care.appraise(w)
+        local patMult=Care.valueMult(w)
+        local prog=Care.progress(w)
         text(26,cy+25,D.title(w).." · "..D.grade(w),20,white,"l","serif",230)
-        text(364,cy+25,"¥ "..P.money(w.value),20,gold,"r","bold",112)
+        text(364,cy+25,"¥ "..P.money(liveVal),20,gold,"r","bold",112)
         P.line(24,cy+46,366,cy+46,gold,1,58)
         text(26,cy+64,string.format("边 %.1f   肚 %.1f   高 %.1f mm   ·   %.1f g",w.edge,w.belly,w.height,w.weight),13.5,white,"l","bold",338)
-        text(26,cy+88,D.reason(w).."   ·   "..Care.label(w),13,soft,"l",nil,338)
+        local careLine=patMult>1.005
+            and string.format("%s(%d%%) · 包浆增值 ×%.2f（裸价 ¥%s）",Care.label(w),prog,patMult,P.money(w.value))
+            or (D.reason(w).." · "..Care.label(w))
+        text(26,cy+88,careLine,13,patMult>1.005 and jade or soft,"l",nil,338)
         if w.reserved then
             text(26,cy+114,"配对卡核实中，完成后将自动合成双生绝配",13,gold,"l","bold",338)
         elseif validCount>0 then
             P.fill(24,cy+104,342,24,0x103D31,225,5)
             text(195,cy+116,string.format("库中有 %d 颗可试配单只（最高契合 %.1f%%）· 去试配比一比！",validCount,bestPct),12.5,jade,nil,"bold",332)
         else
-            text(26,cy+114,D.validForPair(w) and "暂无库内可配单只，可去成品摊寻伴或继续开青皮" or "此果有硬伤或未熟透，单只折现或盘玩收藏",12.5,soft,"l",nil,338)
+            local vInfo=D.varieties[w.type or 1]
+            text(26,cy+114,D.validForPair(w) and (vInfo and ("存库约 "..vInfo.patinaDays.." 天自然玉化，满包浆增值 ×"..string.format("%.2f",vInfo.patinaBonus)) or "暂无库内可配单只") or "此果有硬伤或未熟透，单只折现或盘玩收藏",12.5,soft,"l",nil,338)
         end
         btn("catCare",24,btnY,104,44,"盘玩养护",w.reserved and "dull" or "jade","catalogCare",sel.idx,14)
         btn("catMatch",136,btnY,116,44,validCount>0 and "去试配找对" or "鉴赏详情",validCount>0 and "gold" or "ink","catalogMatch",sel.idx,14)
-        btn("catSell",260,btnY,106,44,"卖出 ¥"..P.money(w.value),w.reserved and "dull" or "lacquer","catalogSell",sel.idx,14)
+        btn("catSell",260,btnY,106,44,liveVal>0 and ("卖出 ¥"..P.money(liveVal)) or "丢弃 ¥0",w.reserved and "dull" or (liveVal>0 and "lacquer" or "dark"),"catalogSell",sel.idx,13.5)
     end
 end
 local function prefs(app)

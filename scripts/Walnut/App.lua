@@ -346,7 +346,7 @@ function App:act(k,i)
         end
     elseif k=="catalogSell" and self.modal=="catalog" and s.bag[i] then
         if s.bag[i].reserved then self:message("正在核对配对卡，请稍后再试") return end
-        local val=s.bag[i].value
+        local val=G.worth(s,s.bag[i])
         if G.sell(s,i) then
             self.catalogFruit=nil
             if val>0 then
@@ -553,13 +553,8 @@ function App:act(k,i)
                 for ci,c in ipairs(cands) do if c.idx==idx then pos=ci break end end
                 nextIdx=cands[pos%#cands+1].idx
             else
-                for j=1,#s.bag do
-                    local n=((idx or 0)-1+j)%#s.bag+1
-                    local a=s.bag[n]
-                    if not a.b and (self.page=="shop" and not a.retail or self.page=="bag" and n~=self.index) and n~=idx then
-                        nextIdx=n break
-                    end
-                end
+                self:message("库中没有别的同品种单只可试配")
+                return
             end
         end
         if not nextIdx or not s.bag[nextIdx] or s.bag[nextIdx].b then
@@ -665,7 +660,7 @@ function App:act(k,i)
         if s.bag[self.index] and s.bag[self.index].reserved then self:message("正在核对配对卡，请稍后再试") return end
         local soldItem=s.bag[self.index]
         local wasPair=soldItem and soldItem.b~=nil
-        local soldVal=soldItem and soldItem.value or 0
+        local soldVal=soldItem and G.worth(s,soldItem) or 0
         if G.sell(s,self.index) then
             if s.business then
                 self:openCatalog(wasPair and "pair" or "single")
