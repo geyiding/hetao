@@ -266,9 +266,11 @@ function R.expose(w,wasTip)
 end
 function R.repairCapLip(r)
     if not r or not r.cap or not r.rows then return false end
+    -- Strictly idempotent: read ONLY below the cut rim (0.86 < sy <= 0.89),
+    -- write ONLY strictly above the cut rim (sy > 0.89), with ZERO lateral spread.
     local cols
     for j=0,H do
-        if sy[j]>.72 and sy[j]<=.89 then
+        if sy[j]>.86 and sy[j]<=.89 then
             local row=r.rows[j+1]
             for i=0,W-1 do
                 if row:byte(i+1)>=93 then
@@ -281,16 +283,13 @@ function R.repairCapLip(r)
     if not cols then return false end
     local touched=false
     for j=0,H do
-        if sy[j]>.84 then
+        if sy[j]>.89 then
             local prev=r.rows[j+1]
             local row
             for i in pairs(cols) do
-                for d=-2,2 do
-                    local c=(i+d)%W
-                    if prev:byte(c+1)<111 then
-                        if not row then row={prev:byte(1,W)} end
-                        row[c+1]=111
-                    end
+                if prev:byte(i+1)<111 then
+                    if not row then row={prev:byte(1,W)} end
+                    row[i+1]=111
                 end
             end
             if row then
@@ -417,23 +416,20 @@ local function record(w,r,key,label)
     end
     return true
 end
--- When the transverse tip cut is present and surrounding husk (sy > 0.72) is
--- rubbed away, collapse the detached white flesh lip above those longitudes so
--- no floating ring can remain on top of the walnut.
+-- When the transverse tip cut is present and husk immediately bordering the
+-- cut rim (0.86 < sy <= 0.89) is rubbed away, collapse ONLY the cut-face lip
+-- strictly above those exact longitudes (sy > 0.89, zero lateral spread).
 local function clearCapLip(r,cols)
     if not r.cap then return false end
     local touched=false
     for j=0,H do
-        if sy[j]>.84 then
+        if sy[j]>.89 then
             local prev=r.rows[j+1]
             local row
             for i in pairs(cols) do
-                for d=-2,2 do
-                    local c=(i+d)%W
-                    if prev:byte(c+1)<111 then
-                        if not row then row={prev:byte(1,W)} end
-                        row[c+1]=111
-                    end
+                if prev:byte(i+1)<111 then
+                    if not row then row={prev:byte(1,W)} end
+                    row[i+1]=111
                 end
             end
             if row then
@@ -510,7 +506,7 @@ function R.stamp(s,x,y,z,radius,depth,brushing,pass)
                 if strength>old then
                     if not row then row={prev:byte(1,W)} end
                     row[i+1]=48+strength
-                    if not brushing and r.cap and sy[j]>.72 and strength>=45 then
+                    if not brushing and r.cap and sy[j]>.86 and sy[j]<=.89 and strength>=45 then
                         lipCols=lipCols or {}
                         lipCols[i]=true
                     end
