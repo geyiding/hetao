@@ -439,14 +439,33 @@ local function inspect(app,base,r,cy,topY,act)
     else
         local payAmt,payTag,isRefund=D.payout(w)
         local gain=payAmt-w.cost
-        local rich=gain>0
-        local title=isRefund and payTag or (payAmt==0 and "彻底切废" or (rich and (payAmt>=3*w.cost and "一刀暴涨" or "切涨了") or (gain<0 and "切垮了" or "平出")))
+        local rich=false
+        local title
+        if isRefund then
+            title=payTag
+        elseif payAmt==0 then
+            title="彻底切废"
+        elseif w.cost<=0 then
+            if payAmt>=500 then title="一刀暴涨" rich=true
+            elseif payAmt>=120 then title="切涨了" rich=true
+            else title="免费开果" end
+        else
+            local ratio=payAmt/w.cost
+            if ratio>=2.5 and gain>=120 then title="一刀暴涨" rich=true
+            elseif ratio>1.15 and gain>=15 then title="切涨了" rich=true
+            elseif ratio>=.90 then title="平出回本"
+            elseif ratio>.45 then title="小亏一点"
+            else title="血亏切垮" end
+        end
         P.plaque(92,base+5,206,35,"ink",6)
         text(195,base+22,D.title(w).."  ·  "..D.grade(w),16,gold,nil,"serif",188)
         local amount=app.fx and app.fx.kind~="cash" and app.fx.t or 2
         local val=math.floor(gain*(1-(1-min(1,amount/.58))^3)+.5)
-        text(195,y,title,34,(rich or isRefund) and gold or white,nil,"brush",330,255,true)
+        local titleCol=(rich or isRefund) and gold or (payAmt==0 and red or white)
+        text(195,y,title,34,titleCol,nil,"brush",330,255,true)
         if rich then P.number(195,y+d*1.24,val,43,300)
+        elseif payAmt==0 then text(195,y+d*1.23,w.cost>0 and signed(val) or "¥ 0",33,red,nil,"bold")
+        elseif val>=0 then text(195,y+d*1.23,signed(val),33,isRefund and jade or white,nil,"bold")
         else text(195,y+d*1.23,signed(val),33,isRefund and jade or red,nil,"bold") end
         local valLine=isRefund
             and ("实值 "..money(w.value).."   ·   触发"..payTag.."退 "..money(payAmt))

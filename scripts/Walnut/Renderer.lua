@@ -299,40 +299,134 @@ function P.fx(app,cy,r)
         star(x,y,7,a)
         return
     end
-    local gold=k=="big" or k=="pair" or k=="win" or k=="finish"
-    local cash=k=="cash"
-    local count=gold and (k=="win" and 32 or 86) or cash and 12 or 32
-    local duration=gold and 1.72 or cash and .78 or .74
-    if t>duration then return end
-    local p=t/duration
-    if gold and k~="win" then
-        local glow=max(0,1-t/.25)
-        P.fill(0,0,390,app.h,0xFFE9B3,glow*93)
-        P.circle(195,cy,75+320*(1-(1-p)^4),0xFFEDAD,130*(1-p)^4,4*(1-p)+.4)
+    -- Discard ¥0 waste: quiet fading dust puff, zero coins!
+    if k=="discard" then
+        local dur=.48
+        if t>dur then return end
+        local p=t/dur
+        for i=1,10 do
+            local a=i*2.399963
+            local q=(i*37%71)/71
+            local dist=(22+56*q)*p
+            local alpha=140*(1-p)*(1-p)
+            P.circle(195+cos(a)*dist,cy+sin(a)*dist*.6-12*p,2.5+4*q*(1-p),0x8A8378,alpha)
+        end
+        return
     end
-    for i=1,count do
-        local angle=i*2.399963
-        local q=(i*43%97)/97
-        local alpha=252*min(1,(1-p)*2)
-        if cash then
-            local u=max(0,min(1,p*1.6-i*.046))
+    -- Coin fly-in on real sale income only (amount > 0).
+    if k=="cash" then
+        local dur=.78
+        if t>dur then return end
+        local p=t/dur
+        local count=v.coins or 12
+        for i=1,count do
+            local q=(i*43%97)/97
+            local u=max(0,min(1,p*1.6-i*.042))
             if u>0 and u<1 then
                 P.coin(195-167*u+sin(i*41)*86*sin(pi*u),app.h*.75*(1-u)+u*36-125*sin(pi*u),5+q*4)
             end
+        end
+        return
+    end
+    -- Tier 1: Ruin / Heavy Loss (归零 / 大赔) — dark cold flash + sinking ash/shattered shards, ZERO gold!
+    if k=="ruin" then
+        local dur=1.18
+        if t>dur then return end
+        local p=t/dur
+        local flash=max(0,1-t/.30)
+        P.fill(0,0,390,app.h,0x2B0C0A,flash*96)
+        P.fill(0,0,390,app.h,0x14171A,(1-p)*48)
+        P.circle(195,cy,48+155*p,0x8F4338,88*(1-p)^2,2.2*(1-p)+.4)
+        for i=1,28 do
+            local angle=i*2.399963
+            local q=(i*43%97)/97
+            local alpha=210*min(1,(1-p)*1.8)
+            local x=195+cos(angle)*(26+115*q)*min(1,p*1.5)
+            local y=cy+sin(angle)*(18+55*q)*min(1,p*1.4)+p*p*(165+145*q)
+            local col=i%3==0 and 0x5E5B55 or i%3==1 and 0x9E988C or 0x7E3B30
+            nvgSave(vg) nvgTranslate(vg,x,y) nvgRotate(vg,i+t*3.2)
+            P.fill(-2.2,-1.6,4.4+2*q,3.2+2*q,col,alpha,.5)
+            nvgRestore(vg)
+        end
+        return
+    end
+    -- Tier 2: Small Loss (小赔) — muted cool mist + gentle falling dry flakes.
+    if k=="loss" then
+        local dur=.82
+        if t>dur then return end
+        local p=t/dur
+        P.fill(0,0,390,app.h,0x181614,(1-p)*28)
+        for i=1,14 do
+            local angle=i*2.399963
+            local q=(i*37%89)/89
+            local alpha=170*min(1,(1-p)*2)
+            local x=195+cos(angle)*(24+95*q)*p+sin(t*5+i)*6
+            local y=cy+sin(angle)*(16+44*q)*p+p*p*(95+70*q)
+            P.circle(x,y,1.6+2.2*q,i%2==0 and 0x8F836A or 0x6B685E,alpha)
+        end
+        return
+    end
+    -- Tier 3: Break-even (平出) — calm jade-ivory ripple + subtle floating motes.
+    if k=="even" then
+        local dur=.88
+        if t>dur then return end
+        local p=t/dur
+        local ease=1-(1-p)^3
+        P.circle(195,cy,52+135*ease,0xC6D8CE,105*(1-p)^2,1.8*(1-p)+.5)
+        for i=1,10 do
+            local angle=i*2.399963
+            local q=(i*29%73)/73
+            local alpha=165*sin(p*pi)
+            local x=195+cos(angle)*(44+68*q)*ease
+            local y=cy+sin(angle)*(38+54*q)*ease-18*p
+            P.circle(x,y,1.6+1.8*q,i%2==0 and 0xCFE8D9 or 0xE6D8BA,alpha)
+        end
+        return
+    end
+    -- Tier 4: Small Win (小涨) — fresh jade + warm gold ring + rising sparkles.
+    if k=="win" then
+        local dur=1.22
+        if t>dur then return end
+        local p=t/dur
+        local ease=1-(1-p)^3
+        P.glow(195,cy,95+75*ease,0x6CD9A6,72*(1-p))
+        P.circle(195,cy,62+205*ease,0x8EF0C4,125*(1-p)^2,2.6*(1-p)+.5)
+        for i=1,36 do
+            local angle=i*2.399963
+            local q=(i*43%97)/97
+            local alpha=235*min(1,(1-p)*2)
+            local d=56+165*q
+            local x=195+cos(angle)*d*ease
+            local y=cy+sin(angle)*d*ease-p*96+p*p*205
+            if i%4==0 then star(x,y,2.2+3.4*q,alpha)
+            else P.circle(x,y,1.8+2.6*q,i%2==0 and 0x62D8A6 or 0xF7D070,alpha) end
+        end
+        return
+    end
+    -- Tier 5: Big Win / Pair / Finish (切大涨 / 天作之合) — grand golden starburst, twin shockwaves & foil shower!
+    local dur=1.78
+    if t>dur then return end
+    local p=t/dur
+    local glow=max(0,1-t/.28)
+    P.fill(0,0,390,app.h,0xFFECB3,glow*108)
+    P.circle(195,cy,72+335*(1-(1-p)^4),0xFFEDAD,155*(1-p)^3,4.2*(1-p)+.5)
+    if p>.07 then
+        local p2=min(1,(p-.07)/.93)
+        P.circle(195,cy,56+260*(1-(1-p2)^3),0x7CE6BE,115*(1-p2)^3,2.5*(1-p2)+.4)
+    end
+    for i=1,96 do
+        local angle=i*2.399963
+        local q=(i*43%97)/97
+        local alpha=252*min(1,(1-p)*2)
+        local d=86+275*q
+        local x=195+cos(angle)*d*(1-(1-p)^3)
+        local y=cy+sin(angle)*d*(1-(1-p)^3)-p*148+p*p*410
+        if i%3==0 then star(x,y,2.4+5.6*q,alpha)
+        elseif i%7==0 then P.circle(x,y,2.2+3.2*q,0x6BE0AE,alpha)
         else
-            local d=(gold and 88 or 38)+(gold and 262 or 155)*q
-            local x=195+cos(angle)*d*(1-(1-p)^3)
-            local y=cy+sin(angle)*d*(1-(1-p)^3)-p*136+p*p*(gold and 398 or 264)
-            if gold then
-                if i%3==0 then star(x,y,2+5*q,alpha)
-                else
-                    nvgSave(vg) nvgTranslate(vg,x,y) nvgRotate(vg,i+t*5)
-                    P.fill(-1.6,-3,3.3,5+q*5,i%2==0 and 0xFFBB38 or 0xFFECA0,alpha,.8)
-                    nvgRestore(vg)
-                end
-            else
-                P.circle(x,y,1.7+3*q,i%2==0 and 0x7D9724 or 0xDBD580,alpha)
-            end
+            nvgSave(vg) nvgTranslate(vg,x,y) nvgRotate(vg,i+t*5.5)
+            P.fill(-1.8,-3.2,3.6,5.5+q*5.5,i%2==0 and 0xFFBB38 or 0xFFF0A6,alpha,.9)
+            nvgRestore(vg)
         end
     end
 end

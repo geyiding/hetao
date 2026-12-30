@@ -155,8 +155,34 @@ function App:partner()
     end
     return s.bag[idx],idx
 end
-function App:startFx(kind,lock)
-    self.fx={kind=kind,t=0}
+-- 5-tier emotional outcome classification:
+-- 1="ruin"(归零/大赔), 2="loss"(小赔), 3="even"(平), 4="win"(小涨), 5="big"(切大涨)
+local function outcomeTier(w)
+    local pay,_,isRefund=D.payout(w)
+    local cost=w.cost or 0
+    if pay==0 then return "ruin" end
+    if cost<=0 then
+        if pay>=500 then return "big" end
+        if pay>=120 then return "win" end
+        return "even"
+    end
+    local ratio=pay/cost
+    local net=pay-cost
+    if ratio>=2.5 and net>=120 then return "big" end
+    if ratio>1.15 and net>=15 then return "win" end
+    if ratio>=.90 or (isRefund and ratio>=.99) then return "even" end
+    if ratio>.45 then return "loss" end
+    return "ruin"
+end
+local function tierAudio(tier)
+    if tier=="big" then return "big",1.0
+    elseif tier=="win" then return "ding",.90
+    elseif tier=="even" then return "pick",.85
+    elseif tier=="loss" then return "drop",.58
+    else return "drop",1.0 end
+end
+function App:startFx(kind,lock,coins)
+    self.fx={kind=kind,t=0,coins=coins}
     self.lock=lock or .16
 end
 function App:switchMode(s)
@@ -323,8 +349,14 @@ function App:act(k,i)
         local val=s.bag[i].value
         if G.sell(s,i) then
             self.catalogFruit=nil
-            self:message("已卖出，进账 ¥"..val)
-            changed=true cue="cash"
+            if val>0 then
+                self:message("已卖出，进账 ¥"..val)
+                cue="cash"
+            else
+                self:message("已丢弃废果")
+                cue="slide"
+            end
+            changed=true
         end
     elseif k=="selectStock" and self.modal=="catalog" and s.bag[i] then
         self:go("bag",i)
@@ -420,8 +452,8 @@ function App:act(k,i)
     elseif k=="takeBid" or k=="keep" or k=="sellResult" then
         local keep=k=="keep"
         local wasWindow=(k=="takeBid" and s.stage=="window")
-        local soldFruit=wasWindow and s.current or nil
-        local dealPrice=soldFruit and G.offer(soldFruit) or 0
+        local soldFruit=s.current
+        local dealPrice=wasWindow and (soldFruit and G.offer(soldFruit) or 0) or (soldFruit and D.payout(soldFruit) or 0)
         local origin=self.openOrigin
         if G.dispose(s,keep) then
             self.openOrigin="market"
@@ -429,10 +461,18 @@ function App:act(k,i)
                 self:go("market")
                 -- Unstripped resale: immediately reveal what the boss peeled open.
                 self.soldReveal={fruit=soldFruit,sold=dealPrice,cost=soldFruit.cost,actual=soldFruit.value,at=self.clock,returnOrigin=origin}
-                local dodged=dealPrice>soldFruit.value
-                local missed=soldFruit.value>=dealPrice*1.5 or soldFruit.value-dealPrice>=150
-                cue=dodged and "ding" or missed and "drop" or "cash"
-                self:startFx(dodged and "win" or missed and "loss" or "cash",.28)
+                local diff=dealPrice-soldFruit.value
+                local revKind
+                if dealPrice==0 and soldFruit.value==0 then revKind="ruin"
+                elseif diff>=120 or (soldFruit.value==0 and dealPrice>0) then revKind="big"
+                elseif diff>0 then revKind="win"
+                elseif diff==0 then revKind="even"
+                elseif -diff>=180 or (dealPrice>0 and soldFruit.value>=dealPrice*2) then revKind="ruin"
+                else revKind="loss" end
+                local sfx,vol=tierAudio(revKind)
+                Audio.play(sfx,vol)
+                cue=nil
+                self:startFx(revKind,.28)
             else
                 if s.business and origin=="sealed" then
                     self:openCatalog("sealed")
@@ -444,9 +484,14 @@ function App:act(k,i)
                     local found=false
                     for _,w in ipairs(s.shop) do if G.bestMatch(s,w) then found=true break end end
                     self:message(found and "成品摊有能配对的，去比一比" or s.business and "已存入仓库" or "已收入核桃匣")
-                else
+                elseif dealPrice>0 then
                     cue="cash"
-                    self:startFx("cash",.25)
+                    self:startFx("cash",.25,dealPrice>=500 and 16 or dealPrice>=120 and 11 or 7)
+                else
+                    -- Discarding a ¥0 waste walnut NEVER plays coin FX or cash audio!
+                    cue="slide"
+                    self:startFx("discard",.20)
+                    self:message("已丢弃废果")
                 end
             end
             changed=true self.lock=.28
@@ -618,15 +663,24 @@ function App:act(k,i)
         end
     elseif k=="sellBag" then
         if s.bag[self.index] and s.bag[self.index].reserved then self:message("正在核对配对卡，请稍后再试") return end
-        local wasPair=s.bag[self.index] and s.bag[self.index].b~=nil
+        local soldItem=s.bag[self.index]
+        local wasPair=soldItem and soldItem.b~=nil
+        local soldVal=soldItem and soldItem.value or 0
         if G.sell(s,self.index) then
             if s.business then
                 self:openCatalog(wasPair and "pair" or "single")
             else
                 self:go(#s.bag>0 and "bag" or "market",max(1,min(self.index,#s.bag)))
             end
-            self:startFx("cash",.31)
-            changed=true cue="cash"
+            if soldVal>0 then
+                self:startFx("cash",.31,soldVal>=500 and 16 or soldVal>=120 and 11 or 7)
+                cue="cash"
+            else
+                self:startFx("discard",.20)
+                self:message("已丢弃废果")
+                cue="slide"
+            end
+            changed=true
         end
     elseif k=="exit" and not s.business then
         if s.opened<1 and s.paid==0 then self:message("先挑一颗青皮，再结账离场")
@@ -667,7 +721,7 @@ function App:act(k,i)
         changed=Notes.MarkRead(st.data.prefs)
     end
     if changed and not st:commit() then self:message(st.status) end
-    Audio.play(cue)
+    if cue then Audio.play(cue) end
 end
 function App:pick(x,y)
     for i=#self.hits,1,-1 do
@@ -882,10 +936,11 @@ function App:tick(dt,real)
             assert(G.finishClean(self.s))
             if not self.store:commit() then self:message(self.store.status) end
             local w=self.s.current
-            local big=w.value>=w.cost*2.5
-            self.fx={t=0,kind=big and "big" or w.value>w.cost and "win" or "loss"}
-            self.lock=big and .52 or .22
-            Audio.play(big and "big" or w.value>w.cost and "ding" or "drop")
+            local tier=outcomeTier(w)
+            self.fx={t=0,kind=tier}
+            self.lock=tier=="big" and .52 or tier=="ruin" and .34 or .22
+            local sfx,vol=tierAudio(tier)
+            Audio.play(sfx,vol)
         elseif v.kind=="sweep" and math.floor(v.t*6)~=math.floor((v.t-dt)*6) then Audio.play("slide",.95)
         elseif v.t>1.82 then self.fx=nil end
     end
@@ -956,7 +1011,7 @@ function App:pose()
             or event=="peel" and "strip" or s.stage=="clean" and "wash" or "bare"
         if s.stage=="result" then
             if event=="peel" then yaw=sin(elapsed*5)*14 zoom=.99-.07*sin(elapsed*5)
-            elseif event=="win" or event=="big" or event=="loss" then
+            elseif event=="win" or event=="big" or event=="loss" or event=="ruin" or event=="even" then
                 local endYaw=(f.defect==1 or f.defect==2 or f.defect==4) and 165 or 28
                 yaw=yaw+endYaw*(1-(1-min(1,elapsed/.7))^3)
                 self.lastTurn=endYaw
@@ -964,12 +1019,21 @@ function App:pose()
         else self.lastTurn=nil end
     end
     if event=="big" or event=="pair" or event=="finish" or event=="win" then
-        local power=event=="win" and .44 or 1
+        local power=event=="win" and .42 or 1
         light=power*max(0,1-elapsed/1.56)
-        lift=sin(min(1,elapsed/.75)*math.pi)*17*power
+        lift=sin(min(1,elapsed/.75)*math.pi)*18*power
         zoom=zoom+power*.19*math.exp(-3.4*elapsed)*sin(12*elapsed)
         dx=power*sin(elapsed*86)*5*math.exp(-8*elapsed)
         if elapsed<.72 then sweep=-1.5+elapsed*4.6 end
+    elseif event=="even" then
+        lift=sin(min(1,elapsed/.55)*math.pi)*4
+    elseif event=="ruin" then
+        -- Heavy sinking drop + harsh rattle with zero celebratory glow.
+        lift=-sin(min(1,elapsed/.42)*math.pi)*10
+        dx=sin(elapsed*96)*7*math.exp(-6.5*elapsed)
+    elseif event=="loss" then
+        lift=-sin(min(1,elapsed/.38)*math.pi)*4
+        dx=sin(elapsed*64)*2.5*math.exp(-7*elapsed)
     end
     local freshWindow=kind=="window" and f and f.rub and not f.rub.cap
     if kind=="knife" or freshWindow then
