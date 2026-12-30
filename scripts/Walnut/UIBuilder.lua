@@ -202,15 +202,19 @@ local function tabMarket(app,base,r,cy,topY,act)
     end
     marker(195,base+17,w.cost,s.selected,true)
     local v=D.varieties[w.type]
+    local gInfo=D.guaranteeInfo(w)
     local y=topY+15
     local titleWidth=utf8.len(v.name)*34
-    text(183,y,v.name,35,white,nil,"brush",282,255,true)
-    P.seal(187+titleWidth*.5+15,y,"青皮")
+    text(174,y,v.name,33,white,nil,"brush",248,255,true)
+    local sealCol=(w.guarantee==1 and 0x1D6B52) or (w.guarantee==2 and 0xA86B14) or 0xAA2E1C
+    P.seal(min(346,178+titleWidth*.46+22),y,gInfo.short,sealCol)
     local d=(act-y)/5
     text(195,y+d*1.02,string.format("%s     %.1f mm     %d g",v.origin,w.outer,w.grams),16,gold,nil,"bold",350,255,true)
     P.rule(y+d*1.56,300)
-    tagLine(w.clue.."，"..w.skin,y+d*2.15,white)
-    tagLine(s.perks[3] and w.insight or v.note,y+d*2.98,s.perks[3] and jade or soft)
+    local warnSkin=(w.huskPinhole or w.huskBruise)
+    tagLine(w.clue.."  ·  "..w.skin,y+d*2.15,warnSkin and red or white)
+    local gCol=(w.guarantee==2 and gold) or (w.guarantee==1 and jade) or (w.guarantee==3 and gold) or soft
+    tagLine(gInfo.name.."："..gInfo.rule,y+d*2.98,gCol)
     local free=not G.canBuy(s) and s.cash>=60
     if free then tagLine("余额不够买这一组，可以免费换一组",y+d*4,gold)
     elseif not G.canBuy(s) and #s.sealed>0 then tagLine("仓库里还有未开的青皮",y+d*4,jade)
@@ -349,21 +353,25 @@ local function inspect(app,base,r,cy,topY,act)
         workbench(app,w,r,cy,y,act)
         return
     else
-        local gain=w.value-w.cost
+        local payAmt,payTag,isRefund=D.payout(w)
+        local gain=payAmt-w.cost
         local rich=gain>0
-        local title=rich and (w.value>=3*w.cost and "一刀暴涨" or "切涨了") or (gain<0 and "切垮了" or "平出")
-        P.plaque(104,base+5,182,35,"ink",6)
-        text(195,base+22,D.title(w).."  ·  "..D.grade(w),16,gold,nil,"serif",164)
+        local title=isRefund and payTag or (rich and (payAmt>=3*w.cost and "一刀暴涨" or "切涨了") or (gain<0 and "切垮了" or "平出"))
+        P.plaque(92,base+5,206,35,"ink",6)
+        text(195,base+22,D.title(w).."  ·  "..D.grade(w),16,gold,nil,"serif",188)
         local amount=app.fx and app.fx.kind~="cash" and app.fx.t or 2
         local val=math.floor(gain*(1-(1-min(1,amount/.58))^3)+.5)
-        text(195,y,title,36,rich and gold or white,nil,"brush",320,255,true)
+        text(195,y,title,34,(rich or isRefund) and gold or white,nil,"brush",330,255,true)
         if rich then P.number(195,y+d*1.24,val,43,300)
-        else text(195,y+d*1.23,signed(val),33,red,nil,"bold") end
-        tagLine("买入 "..money(w.cost).."     现在值 "..money(w.value),y+d*2.18,white)
+        else text(195,y+d*1.23,signed(val),33,isRefund and jade or red,nil,"bold") end
+        local valLine=isRefund
+            and ("实值 "..money(w.value).."   ·   触发"..payTag.."退 "..money(payAmt))
+            or ("买入 "..money(w.cost).."     现在值 "..money(w.value))
+        tagLine(valLine,y+d*2.18,isRefund and jade or white)
         facts(w,y+d*3)
-        tagLine(D.reason(w),y+d*4,rich and jade or red)
+        tagLine(D.reason(w),y+d*4,(rich or isRefund) and jade or red)
         mainAction("keep",16,136,act,s.business and "存入仓库" or "留着配对","dark")
-        mainAction("sellResult",163,211,act,"卖出  ¥"..money(w.value),"lacquer")
+        mainAction("sellResult",163,211,act,(isRefund and "领退赔  ¥" or "卖出  ¥")..money(payAmt),"lacquer")
     end
     if s.business then button("guide",74,app.h-48,242,36,"单只"..Guide.bands[Guide.tier(w)].name.."  ·  对照图鉴","ink",nil,nil,15) end
 end

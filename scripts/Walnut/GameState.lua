@@ -107,7 +107,14 @@ end
 function G.dispose(s,keep)
     local w=s.current
     if not w or not (s.stage=="result" or s.stage=="window" and not keep) then return false end
-    local value=s.stage=="window" and G.offer(w) or w.value
+    local value
+    if s.stage=="window" then
+        value=G.offer(w)
+    elseif keep then
+        value=w.value
+    else
+        value=D.payout(w)
+    end
     if s.stage=="window" and not s.star then s.bestWindow=w end
     if keep then
         if s.business then Care.fresh(w) end
@@ -217,7 +224,8 @@ local function fruit(w)
     if type(w)~="table" or not amount(w.value) or not amount(w.cost) then return false end
     if w.b then return not w.a.b and not w.b.b and fruit(w.a) and fruit(w.b) and w.cost==w.a.cost+w.b.cost and w.value>w.a.value+w.b.value end
     return Care.valid(w) and Rub.valid(w.rub) and D.varieties[w.type] and amount(w.seed) and amount(w.bid) and w.ribs>=2 and w.ribs<=4 and
-        w.edge>0 and w.height>0 and w.belly>0 and w.weight>0 and w.form>0 and w.defect>=0 and w.defect<=4
+        w.edge>0 and w.height>0 and w.belly>0 and w.weight>0 and w.form>0 and w.defect>=0 and w.defect<=4 and
+        (w.ripe==nil or (w.ripe>=0 and w.ripe<=2)) and (w.guarantee==nil or (w.guarantee>=0 and w.guarantee<=3))
 end
 function G.valid(s)
     if type(s)~="table" or not amount(s.cash) or not amount(s.opened) or (not s.business and s.opened>G.LIMIT)

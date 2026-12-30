@@ -7,6 +7,7 @@ uniform vec4 u_finish = vec4(0.0,0.0,0.0,0.0);
 uniform vec4 u_care = vec4(0.);
 uniform vec4 u_touch = vec4(0.);
 uniform vec4 u_pulp = vec4(0.);
+uniform vec4 u_ripe = vec4(0.); // husk: bruise, pinhole, youngTint, 0 | shell: 0, 0, 0, ripe(0=mature,1=unripe,2=hollow)
 uniform vec4 u_shape = vec4(1.,3.,2.,2.);
 uniform vec4 u_min = vec4(-1.2);
 uniform vec4 u_max = vec4(1.2);
@@ -151,10 +152,22 @@ void fragment(){
     if (u_fruit.x<0.5){
         float f=clamp(.34*low+.27*mid+.18*grain+u_fruit.y*.64-.25,0.,1.);
         c=mix(vec3(.028,.101,.008),vec3(.56,.615,.105),f);
-        c=mix(c,vec3(.62,.37,.054),.42*smoothstep(.57,.84,low+u_fruit.y*.1));
-        float freckles=smoothstep(.75,.89,field(p*36.0)+.075*pore);
-        float bruise=smoothstep(.78,.89,low*.58+mid*.24+.12*grain+u_fruit.z*.35);
-        c=mix(c,vec3(.082,.035,.003),clamp(.70*freckles+.68*bruise,0.,1.));
+        // Unripe young husk looks brighter emerald-green; ripe husk shifts toward warm yellow-green
+        c=mix(c,vec3(.11,.36,.038),u_ripe.z*.38);
+        c=mix(c,vec3(.62,.37,.054),.42*smoothstep(.57,.84,low+u_fruit.y*.1)*(1.-u_ripe.z*.65));
+        float freckles=smoothstep(.77,.91,field(p*36.0)+.075*pore)*u_fruit.z*.45;
+        // Localized dark bruise on the exact same back region as internal yinpi!
+        float bruiseZone=smoothstep(.23,.48,.27*v_pos.z+.17*v_pos.x-.15*v_pos.y+.18*low+.10*mid);
+        float bruise=u_ripe.x*bruiseZone;
+        c=mix(c,vec3(.058,.024,.003),clamp(freckles+.82*bruise,0.,1.));
+        // Localized insect entry pinhole on the exact same back spot as internal wormhole!
+        if(u_ripe.y>.5 && v_pos.z>.45){
+            float pinDist=length(v_pos.xy-vec2(.34,.14))+.008*grain;
+            float rimStain=1.-smoothstep(.028,.075,pinDist);
+            float pinCore=1.-smoothstep(.010,.026,pinDist);
+            c=mix(c,vec3(.088,.038,.006),rimStain*.82);
+            c=mix(c,vec3(.008,.004,.002),pinCore*.98);
+        }
         c+=smoothstep(.933,.996,pore)*smoothstep(.36,.85,grain)*.15;
         float stem=1.-smoothstep(.02,.18,length(v_pos.xz));
         c=mix(c,vec3(.11,.038,.005),stem);
@@ -212,6 +225,15 @@ void fragment(){
         vec3 raw=mix(vec3(.237,.071,.021),vec3(.925,.415,.193),lightness);
         vec3 fresh=mix(vec3(.244,.068,.016),vec3(.91,.386,.132),lightness);
         c=mix(raw,fresh,wet);
+        if(u_ripe.w>.5 && u_ripe.w<1.5){
+            // Unripe half-mature shell: pale chalky yellow-white, duller luster
+            c=mix(c,vec3(.88,.84,.64),.52);
+            glazed*=.35;
+        }else if(u_ripe.w>1.5){
+            // Hollow pithy seed (糠籽): pale dry ash-tan, lifeless matte surface
+            c=mix(c,vec3(.66,.61,.50),.68);
+            glazed*=.12;
+        }
         c=mix(c,mix(vec3(.285,.061,.018),vec3(.85,.275,.064),lightness),smoothstep(.0,.32,level));
         c=mix(c,mix(vec3(.166,.018,.007),vec3(.60,.088,.024),lightness),smoothstep(.27,.72,level));
         c=mix(c,mix(vec3(.081,.006,.004),vec3(.355,.027,.014),lightness),smoothstep(.65,1.,level));

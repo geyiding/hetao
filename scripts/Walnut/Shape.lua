@@ -45,6 +45,11 @@ function S.edgeTrait(w) return S.edges(w)[S.edgeCode(w)] end
 S.flaw={t("无硬伤",1,"没见阴皮、裂、黄尖或虫眼，按原价算。"),
     t("阴皮",.16,"背面有成片深色斑块。",5),t("暗裂",.10,"背面细裂穿过主棱。",5),
     t("黄尖",.64,"核尖发浅，与周围的颜色不同。",3),t("虫眼",.065,"背面可见孔洞，壳体受损。",5)}
+S.maturity={
+    t("熟透",1,"下树足熟，骨质瓷实压手，上色稳当。"),
+    t("夹生嫩果",.42,"下树偏早木质未足，壳色惨白发飘，难盘且易裂。"),
+    t("空壳糠籽",.08,"发育坏死内里发空，轻如木炭，基本报废。"),
+}
 function S.codes(w)
     -- Free-build previews have explicit traits and never enter a save or a draw.
     if w.previewCodes then return table.unpack(w.previewCodes) end
@@ -64,10 +69,11 @@ function S.traits(w)
     local h=floor(w.height*10+.5)*100
     local z=floor(w.belly*10+.5)*100
     local price=floor(90*1.31^((e-400)/10)+.5)
+    local mat=S.maturity[(w.ripe or 0)+1] or S.maturity[1]
     return {S.rib[r],S.frame[f],S.grain[w.pattern],
         S.pile[h<89*e and 3 or h<=97*e and 2 or 1],
         S.belly[z>=98*e and 3 or z>=94*e and 2 or 1],S.tip[a],
-        S.base[b],t(string.format("边 %.1f mm",e/10),price,"按最宽处量边。40 毫米起价 90，每多 1 毫米乘 1.31。"),S.flaw[w.defect+1],S.edgeTrait(w)}
+        S.base[b],t(string.format("边 %.1f mm",e/10),price,"按最宽处量边。40 毫米起价 90，每多 1 毫米乘 1.31。"),S.flaw[w.defect+1],S.edgeTrait(w),mat}
 end
 function S.price(tags)
     local n=tags[8].k
@@ -79,7 +85,8 @@ function S.set(w)
     local tags=S.traits(w)
     w.value=S.price(tags)
     w.grade=tags[1].name
-    w.why=tags[10].name.." · "..tags[5].name.." · "..tags[7].name.." · "..tags[9].name
+    local ripeTag=(w.ripe or 0)>0 and (" · "..tags[11].name) or ""
+    w.why=tags[10].name.." · "..tags[5].name.." · "..tags[7].name.." · "..tags[9].name..ripeTag
     return w
 end
 function S.read(w)

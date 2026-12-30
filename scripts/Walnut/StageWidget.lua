@@ -177,10 +177,14 @@ end
 local function shell(mat,f,idx)
     mat:SetSurfaceTexture("shell_relief",Stage.relief)
     uniform(mat,"u_fruit",1,f.tone,f.defect,f.seed*.001)
+    uniform(mat,"u_ripe",0,0,0,f.ripe or 0)
     uniform(mat,"u_shape",Shape.codes(f))
     local b=Compare.bounds(f)
     uniform(mat,"u_min",b[1],b[3],b[5],idx-1)
     uniform(mat,"u_max",b[2],b[4],b[6],Shape.edgeTrait(f).spread)
+end
+local function huskParams(mat,f)
+    uniform(mat,"u_ripe",f.huskBruise and 1 or 0,f.huskPinhole and 1 or 0,(f.tint or .5)<.44 and 1 or 0,0)
 end
 local function bind(o,f)
     if o.f==f then return end
@@ -190,6 +194,7 @@ local function bind(o,f)
     o.variant=Compare.variant(f)
     o.obj.model=cache:GetResource("Model",paths[idx])
     uniform(o.skin,"u_fruit",0,f.tint,f.spots,f.seed*.001)
+    huskParams(o.skin,f)
     shell(o.core,f,idx)
 end
 local function finish(mat,w,look,motion)
@@ -298,6 +303,7 @@ local function preview(id,w,green,x,y,r)
         if green then
             item.obj.model=cache:GetResource("Model","Models/Green.mdl")
             uniform(mat,"u_fruit",0,w.tint,w.spots,w.seed*.001)
+            huskParams(mat,w)
         else
             item.obj.model=cache:GetResource("Model",drawerPaths[Compare.index(w)])
             shell(mat,w,Compare.index(w))

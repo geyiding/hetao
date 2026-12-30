@@ -1,14 +1,21 @@
 -- 价格为游戏内摊市报价。三围为干果边、肚、高，单位毫米。
+-- 青皮外表（嫩熟色、重量、背面淤斑、背面针眼）与内部瑕疵（夹生/糠籽、阴皮、虫眼）严格因果一致。
 local D = {}
 local Shape=require("Walnut/Shape")
 local abs, floor, max, min = math.abs, math.floor, math.max, math.min
 D.varieties = {
-    {name="白狮子头", short="白狮子", origin="河北涞水",price=72, edge=40.8,pile=.87, risk=.21, note="矮桩宽边讨喜，尖上容易泛黄"},
+    {name="白狮子头", short="白狮子", origin="河北涞水",price=72, edge=40.8,pile=.87, risk=.21, note="矮桩宽边讨喜，早摘易出黄尖"},
     {name="磨盘狮子头",short="磨盘", origin="北京门头沟",price=118,edge=41.5,pile=.84, risk=.19, note="闷尖矮桩，看着大也得防厚皮"},
     {name="闷尖老官帽",short="老官帽",origin="天津蓟州",price=188,edge=42.4,pile=.99, risk=.27, note="宽边撑得开，桩越矮越难得"},
     {name="老树四座楼",short="四座楼",origin="河北涞水",price=286,edge=42.8,pile=.91, risk=.27, note="看底座舒不舒展，大尺寸好找买家"},
     {name="南疆石狮子头",short="南疆石",origin="河北涿鹿",price=460,edge=42,pile=.92, risk=.36, note="骨质瓷实才压手，防厚皮和阴皮"},
     {name="深山马老四",short="马老四",origin="燕山深处",price=738,edge=42.6,pile=.98, risk=.44, note="鼓棱多出异形，野果暗伤也多"},
+}
+D.guarantees = {
+    [0] = {short="不保熟", name="不保熟 · 赌毛果", rule="便宜两成自担夹生/糠籽，细看皮色与分量"},
+    [1] = {short="保熟",   name="保熟果",          rule="保足熟，开出夹生或糠籽退八成本金（不保暗伤）"},
+    [2] = {short="保三棱", name="保通底三棱",      rule="高价保通底三棱，若成两棱半全额退本（不保暗伤）"},
+    [3] = {short="不保棱", name="鼓棱 · 不保通底", rule="外形鼓棱博异形，通不通底自负盈亏"},
 }
 D.perks={
     {name="熟客价",desc="以后每颗青皮便宜一成"},
@@ -19,11 +26,11 @@ D.perks={
     {name="追大货",desc="以后高价青皮买入时便宜一成半"},
 }
 D.events={
-    {name="开市",desc="挑青皮，开窗后能卖也能继续剥"},
+    {name="开市",desc="挑青皮，转动细看背面淤斑与针眼"},
     {name="老树专场",desc="这批青皮更容易开出三棱、四棱"},
-    {name="雨后到货",desc="青皮打了折，也更容易出阴皮"},
-    {name="大户收果",desc="边宽满 45 毫米，完好果开窗多报三成"},
-    {name="抢青皮",desc="这摊的开窗回收价比平时高两成"},
+    {name="雨后到货",desc="青皮打了折，背面淤斑阴皮也多"},
+    {name="大户收果",desc="边宽满 45 毫米，完好果开窗多报一成半"},
+    {name="抢青皮",desc="这摊的开窗回收价比平时高一成二"},
     {name="同树一筐",desc="这筐同品种，挑一颗给手里的配对"},
 }
 D.faults={"背面阴皮","背面暗裂","黄尖","虫眼"}
@@ -41,30 +48,62 @@ local function clamp(x,lo,hi) return min(hi,max(lo,x)) end
 local function chance(s,p) return D.rand(s)<p end
 function D.title(w) return D.varieties[w.type].name end
 function D.tipRibs(w) return w.shortRib and 3 or w.ribs end
+function D.guaranteeInfo(w) return D.guarantees[w.guarantee or 0] or D.guarantees[0] end
 function D.grade(w)
+    if (w.ripe or 0)==2 then return "空壳糠籽" end
     if w.defect>0 then return D.faults[w.defect] end
+    if (w.ripe or 0)==1 then return "夹生嫩果" end
     if w.shortRib then return "两棱半" end
     if w.ribs>2 then return Shape.rib[Shape.codes(w)].name end
     local _,f,a=Shape.codes(w)
     return Shape.frame[f].name.."·"..Shape.tip[a].name
 end
-function D.validForPair(w) return w and not w.b and (w.defect==0 or w.defect==3) end
--- The cut exposes the blossom end only. Derive the description even for an
--- existing run, which may still contain the previous side-window text.
+function D.validForPair(w)
+    return w and not w.b and (w.ripe or 0)==0 and (w.defect==0 or w.defect==3)
+end
+-- Actual payout when selling a fully stripped walnut, including stall guarantee refunds.
+function D.payout(w)
+    local g=w.guarantee or 0
+    if g==1 and (w.ripe or 0)>0 then
+        local refund=round(w.cost*.80)
+        if refund>w.value then return refund,"保熟退八成",true end
+    elseif g==2 and w.ribs<3 then
+        if w.cost>w.value then return w.cost,"保三棱断棱全退",true end
+    end
+    return w.value,nil,false
+end
+-- Live floor guaranteed once the triggering defect/maturity/rib fault is actually uncovered.
+function D.guaranteeFloor(w,seen)
+    local g=w.guarantee or 0
+    if g==1 and seen.ripe and (w.ripe or 0)>0 then
+        return round(w.cost*.80),"保熟兜底退八成"
+    elseif g==2 and (seen.half or (seen.base and w.ribs<3)) then
+        return w.cost,"保三棱违约退全款"
+    end
+    return 0,nil
+end
+-- The cut exposes the blossom end only.
 function D.tipClue(w)
     local ribs=({"","两道棱","三道棱","四道棱"})[D.tipRibs(w)]
+    if (w.ripe or 0)==2 then return "壳灰发空，竟是空壳糠籽" end
+    if (w.ripe or 0)==1 then return "壳色惨白，下树偏早夹生" end
     if w.defect==3 then return ribs.."，尖上有一块发黄" end
     if D.tipRibs(w)>2 then return "尖上露出"..ribs.."，像是异形" end
     return "尖色匀净，露出两道主棱"
 end
 function D.reason(w)
-    if w.defect>0 then return ({"墨斑吃进沟底，背面失色","暗裂穿过主棱，品相大打折扣","尖部色浅，压了些价","虫眼蛀进壳里，几乎没人要"})[w.defect] end
+    if (w.ripe or 0)==2 then return "发育坏死发空发飘，几乎没有盘玩价值" end
+    if w.defect>0 then
+        local base=({"墨斑吃进沟底，背面失色","暗裂穿过主棱，品相大打折扣","尖部未足熟发黄，压了些价","虫从青皮针眼蛀进硬壳，几乎报废"})[w.defect]
+        return (w.ripe or 0)==1 and (base.." · 且为夹生嫩果") or base
+    end
+    if (w.ripe or 0)==1 then return "下树过早未熟透，骨质疏松发白易裂" end
     if w.shortRib then return "第三道棱断在半腰，算不上整三棱" end
     if w.ribs>2 then return Shape.edgeTrait(w).name.." · "..Shape.rib[Shape.codes(w)].why end
     return w.shapeSeed and w.why or "旧藏保留原价，可查图鉴新估价"
 end
--- Green flags are statistical evidence, never a reroll. The inside, the offer and the price
--- are all fixed when this basket arrives. Reopening a save or looking from another angle is safe.
+-- Green flags are physically coupled evidence, never a reroll. The inside,
+-- husk marks, maturity and guarantee contract are fixed when the basket arrives.
 function D.fruit(s,typ,band,finished)
     local v=D.varieties[typ]
     local high=band==3
@@ -73,48 +112,177 @@ function D.fruit(s,typ,band,finished)
     local scale=band==1 and 1 or band==2 and 1+level*.21 or 1+level*.66
     local nominal=v.price*scale
     local w={type=typ,seed=int(s,1,98000),band=band}
+
     local heavy=chance(s,.44)
-    local marks=chance(s,.31)
-    local bulge=chance(s,.24)
+    local bulge=chance(s,high and .38 or band==2 and .24 or .14)
     local thick=chance(s,heavy and .17 or .33)
+
+    -- 1. Decide stall guarantee contract BEFORE generating maturity/ribs so
+    --    contract risk & pricing match reality with zero arbitrage loopholes.
+    local guarantee=0
+    if finished then
+        guarantee=1
+    elseif high then
+        if bulge and chance(s,.36) then
+            guarantee=2 -- 保通底三棱（高价高博弈，绝不廉价！）
+        elseif bulge and chance(s,.55) then
+            guarantee=3 -- 鼓棱·不保通底
+        else
+            guarantee=chance(s,.74) and 1 or 0
+        end
+    elseif band==2 then
+        if bulge and chance(s,.24) then
+            guarantee=3
+        else
+            guarantee=chance(s,.58) and 1 or 0
+        end
+    else
+        guarantee=chance(s,.36) and 1 or 0
+    end
+    w.guarantee=guarantee
+
+    -- 2. Husk maturity color & real kernel maturity (0=熟透, 1=夹生, 2=糠籽)
+    if finished then
+        w.tint=range(s,.55,.85)
+        w.ripe=0
+    elseif guarantee==1 or guarantee==2 then
+        -- 保熟 / 保三棱老树货：外观黄绿偏熟，熟透率高，保留小概率漏网触发赔付
+        w.tint=range(s,.50,.88)
+        local rRoll=D.rand(s)
+        w.ripe=rRoll<.02 and 2 or rRoll<.075 and 1 or 0
+    else
+        -- 不保熟毛果：混杂早摘嫩翠绿青皮与熟青皮，玩家可看色泽和重量分辨！
+        local young=chance(s,.46)
+        w.tint=young and range(s,.14,.42) or range(s,.48,.84)
+        local rRoll=D.rand(s)
+        if young then
+            w.ripe=rRoll<.09 and 2 or rRoll<.41 and 1 or 0
+        else
+            w.ripe=rRoll<.035 and 2 or rRoll<.105 and 1 or 0
+        end
+    end
+
+    -- 3. Physical husk blemishes strictly coupled with internal yinpi & wormhole!
+    local bruiseRate=clamp(v.risk*.58+(event==3 and .18 or 0),.08,.48)
+    local pinholeRate=clamp(v.risk*.26+(typ==6 and .06 or 0),.04,.22)
+    local huskBruise=(not finished) and chance(s,bruiseRate) or false
+    local huskPinhole=(not finished) and (not huskBruise) and chance(s,pinholeRate) or false
+    w.huskBruise=huskBruise
+    w.huskPinhole=huskPinhole
+    w.spots=huskBruise and .95 or huskPinhole and .62 or range(s,.06,.34)
+
+    -- 4. Dimensions & weights (unripe/hollow/wormhole physically weigh less!)
     local edgeRoll=range(s,-3.7,3.9)+range(s,-1.6,1.6)+(heavy and .55 or -.16)
     local edge=v.edge+edgeRoll-(thick and 1.35 or 0)+(high and 1.4+level*.6 or band==1 and -3.55 or 0)
     local form=range(s,-.066,.070)
     w.edge=tenth(edge)
     w.belly=tenth(edge*range(s,.90,1.005))
     w.height=tenth(edge*(v.pile+form))
-    w.weight=tenth((edge/42)^3*range(s,13.8,17.2)+(heavy and 1 or 0))
     w.outer=tenth(edge+range(s,10,14)+(thick and 5.2 or 0))
-    w.grams=round((w.outer/55)^3*range(s,55,63)+(heavy and 6 or -2))
     w.form=clamp(.98+form+(v.pile-.92)*.4,.88,1.11)
-    w.tint=range(s,.17,.86)
-    w.spots=marks and .96 or range(s,.07,.4)
     w.tone=range(s,.1,.87)
     w.pattern=int(s,1,4)
-    local risk=clamp(v.risk+(marks and .18 or -.065)+(event==3 and .095 or 0)+(heavy and -.04 or .02),.08,.78)
-    if chance(s,risk) then
-        local roll=D.rand(s)
-        w.defect=roll<.35 and 1 or roll<.61 and 2 or roll<.86 and 3 or 4
-    else w.defect=0 end
-    local rare=(high and .046 or .016)+(bulge and .08 or 0)+(event==2 and .065 or 0)
-    w.ribs=chance(s,rare) and (chance(s,.18) and 4 or 3) or 2
-    -- A partial third rib can be mistaken for a full one through the small opening.
-    -- This draw uses the specimen seed, leaving the existing market sequence intact.
-    if not finished and w.ribs==2 and w.defect==0 and w.seed%41==0 then w.shortRib=true end
+
+    -- 5. Defects derived from physical causes (NO invisible wormhole, NO bruise-less yinpi!)
+    local defect=0
+    if not finished then
+        if huskPinhole and chance(s,.76) then
+            defect=4 -- 虫从青皮针眼蛀入壳内（其余 24% 仅叮破表皮未蛀透）
+        elseif huskBruise and chance(s,.68) then
+            defect=1 -- 青皮背面淤斑渗入壳内成阴皮（其余 32% 仅表皮擦伤未渗入）
+        else
+            -- 暗裂（外皮不可见真暗雷，夹生果更易裂）与黄尖（嫩果高发）
+            local crackChance=clamp(v.risk*.34+(w.ripe==1 and .10 or 0)+(heavy and -.02 or .02),.04,.28)
+            local yellowChance=(w.tint<.46 or w.ripe==1) and (typ==1 and .28 or .18) or (typ==1 and .09 or .04)
+            local roll=D.rand(s)
+            if roll<crackChance then
+                defect=2
+            elseif roll<crackChance+yellowChance then
+                defect=3
+            end
+        end
+    end
+    w.defect=defect
+
+    -- Physical weight reflects bone density, maturity & worm hollowing!
+    local weightFactor=(w.ripe==2 and .62) or (defect==4 and .80) or (w.ripe==1 and .86) or 1.0
+    local huskWeightFactor=(w.ripe==2 and .76) or (defect==4 and .85) or (w.ripe==1 and .92) or 1.0
+    if defect==4 or w.ripe==2 then heavy=false end
+    w.weight=tenth(((edge/42)^3*range(s,13.8,17.2)+(heavy and 1 or 0))*weightFactor)
+    w.grams=round(((w.outer/55)^3*range(s,55,63)+(heavy and 6 or -2))*huskWeightFactor)
+
+    -- 6. Ribs & short-rib (two-and-a-half) aligned with guarantee contract!
+    if guarantee==2 then
+        -- 保通底三棱：94% 真三/四棱通底，6% 摊主看走眼成两棱半触发全额退本
+        if chance(s,.06) then
+            w.ribs=2
+            w.shortRib=true
+        else
+            w.ribs=chance(s,.14) and 4 or 3
+        end
+    elseif guarantee==3 then
+        -- 鼓棱不保通底：高概率出真异形，也混有大量两棱半与普通双棱！
+        local mRoll=D.rand(s)
+        if mRoll<.38 then
+            w.ribs=chance(s,.16) and 4 or 3
+        elseif mRoll<.68 then
+            w.ribs=2
+            w.shortRib=true
+        else
+            w.ribs=2
+        end
+    else
+        local rare=(high and .046 or .016)+(bulge and .075 or 0)+(event==2 and .065 or 0)
+        w.ribs=chance(s,rare) and (chance(s,.18) and 4 or 3) or 2
+        if not finished and w.ribs==2 and w.defect==0 and w.seed%37==0 then w.shortRib=true end
+    end
+
     Shape.set(w)
-    -- Seller prices use visible husk size/weight; their markup never changes the
-    -- appraisal. Both the player and the reference book use Shape.price.
+
+    -- 7. Fair, exploit-proof stall sticker pricing based strictly on visible traits & guarantee!
     local sticker=(high and .77 or 1.2)*nominal^0.64 * (150*1.24^(w.outer-54))^.36
-    sticker=sticker*range(s,.89,1.13)*(marks and .93 or 1)*(heavy and 1.045 or 1)*(bulge and 1.06 or 1)
-    w.cost=round(sticker*(event==3 and .85 or 1)*(s.perks[1] and .9 or 1)*(high and s.perks[6] and .85 or 1))
-    w.clue=(heavy and "压手" or "偏轻").."，"..(bulge and "侧面鼓棱" or form<0 and "底宽桩矮" or "两肩饱满")
-    w.skin=marks and "皮上有黑斑" or thick and "果皮发硬" or w.tint>.56 and "黄绿熟皮" or "青皮紧实"
-    w.insight=(thick and "皮厚，内核可能偏小" or marks and "斑在背面，提防阴皮" or D.tipRibs(w)>2 and "侧棱走向少见" or heavy and "骨质有分量" or "肚量偏小")
+    sticker=sticker*range(s,.90,1.12)*(heavy and 1.045 or 1)*(bulge and 1.06 or 1)
+    if huskBruise then sticker=sticker*.80 end
+    if huskPinhole then sticker=sticker*.74 end
+
+    if guarantee==0 then
+        sticker=sticker*(w.tint<.44 and .76 or .85) -- 不保熟毛果便宜买
+    elseif guarantee==1 then
+        sticker=sticker*1.16 -- 保熟加收合理保熟溢价
+    elseif guarantee==2 then
+        -- 保通底三棱：严格按公开青皮尺寸估算的三棱通底真实数学期望定价，杜绝低价盲买套利漏洞！
+        local estEdge=clamp(w.outer-(thick and 14.8 or 12.2),36,50)
+        local expectedRibValue=90*(1.31^(estEdge-40))*9.8*0.90*(huskBruise and .68 or 1)*(huskPinhole and .60 or 1)
+        sticker=max(580,expectedRibValue*range(s,.92,1.14))
+    elseif guarantee==3 then
+        -- 鼓棱不保通底：比普通贵一截，但远低于保三棱门票，赌的就是通不通底！
+        local estEdge=clamp(w.outer-(thick and 14.8 or 12.2),36,50)
+        local expectedGambling=90*(1.31^(estEdge-40))*3.2*0.86*(huskBruise and .75 or 1)*(huskPinhole and .68 or 1)
+        sticker=max(sticker*1.60,expectedGambling*range(s,.90,1.12))
+    end
+
+    w.cost=round(sticker*(event==3 and .85 or 1))
+    local wTag=heavy and "压手" or (w.ripe==2 or defect==4) and "明显发轻" or "偏轻"
+    local sTag=bulge and "侧面鼓棱" or form<0 and "底宽桩矮" or "两肩饱满"
+    w.clue=wTag.."，"..sTag
+    if huskPinhole then
+        w.skin="背面见细针眼"
+    elseif huskBruise then
+        w.skin="背面带暗褐淤斑"
+    elseif thick then
+        w.skin="果皮偏厚发硬"
+    elseif w.tint<.44 then
+        w.skin="翠绿嫩青皮"
+    elseif w.tint>.56 then
+        w.skin="黄绿老熟皮"
+    else
+        w.skin="青皮紧实"
+    end
+    w.insight=D.guaranteeInfo(w).rule
+
     local signal=range(s,.57,1.15)+(D.tipRibs(w)>2 and .55 or 0)+(w.defect==3 and -.23 or 0)
     w.chase=chance(s,.17)
-    if event==4 and w.edge>=45 and w.defect==0 then signal=signal*1.3 end
-    w.bid=round(sticker*signal*(w.chase and 1.25 or 1)*(event==5 and 1.2 or 1)*(s.perks[2] and 1.2 or 1))
-    if s.perks[5] then w.bid=max(w.bid,round(w.cost*.4)) end
+    w.bid=round(sticker*signal*(w.chase and 1.25 or 1)*(event==5 and 1.12 or 1))
     return w
 end
 function D.basket(s)
@@ -130,12 +298,16 @@ function D.basket(s)
         a[i]=D.fruit(s,typ,i)
         if event==6 then
             local factor=({.72,1,1.44})[i]
-            for _,key in ipairs({"cost","bid"}) do a[i][key]=round(a[i][key]*factor) end
+            if a[i].guarantee~=2 then
+                for _,key in ipairs({"cost","bid"}) do a[i][key]=round(a[i][key]*factor) end
+            end
         end
     end
     -- There is always an accessible low-stakes offer while the player has at least 60.
+    -- Low-stakes fallback is strictly band=1 (never a guaranteed 3-rib!).
     if a[1].cost>s.cash and s.cash>=60 then
         a[1]=D.fruit(s,1,1)
+        if a[1].guarantee==2 then a[1].guarantee=0 end
         if event==6 then s.event=1 end
         a[1].cost=min(a[1].cost,s.cash)
     end
@@ -147,7 +319,7 @@ function D.pair(a,b,perks)
     if a.retail and b.retail then return nil,"至少要有一颗自己开的核桃" end
     if a.type~=b.type then return nil,"品种不同" end
     if a.ribs~=b.ribs or (a.shortRib or false)~=(b.shortRib or false) then return nil,"棱数不同" end
-    if not D.validForPair(a) or not D.validForPair(b) then return nil,"有硬伤，不能配对" end
+    if not D.validForPair(a) or not D.validForPair(b) then return nil,"有硬伤或未熟透，不能配对" end
     local de,db,dh,dw=abs(a.edge-b.edge),abs(a.belly-b.belly),abs(a.height-b.height),abs(a.weight-b.weight)
     local diff=de+db+dh
     if de>1.81 or db>2.21 or dh>2.21 or diff>4.21 or dw>3.21 then return nil,"尺寸或分量相差太大" end
@@ -156,7 +328,6 @@ function D.pair(a,b,perks)
     if diff<2.41 and max(de,db,dh)<1.01 and dw<2.01 then grade,mult="上品佳配",2.02 end
     if diff<1.31 and max(de,db,dh)<.61 and dw<1.21 and match then grade,mult="六面精配",3.15 end
     if a.ribs>2 then mult=mult+.5 end
-    if perks[4] then mult=mult*1.2 end
     local sum=a.value+b.value
     return {a=a,b=b,grade=grade,mult=mult,value=round(sum*mult),cost=a.cost+b.cost,gain=round(sum*mult)-sum}
 end
@@ -173,12 +344,13 @@ function D.shop(s)
         if use and (i==2 and (not s.taughtPair or chance(s,.26)) or chance(s,.09)) then
             local spread=not s.taughtPair and 1.18 or range(s,.48,2.35)
             for _,key in ipairs({"edge","height","belly","weight"}) do w[key]=tenth(a[key]+range(s,-spread,spread)) end
-            w.ribs,w.defect,w.shortRib=a.ribs,0,a.shortRib
+            w.ribs,w.defect,w.shortRib,w.ripe=a.ribs,0,a.shortRib,0
             if chance(s,.63) then w.pattern,w.tone=a.pattern,clamp(a.tone+range(s,-.15,.15),0,1) end
             s.taughtPair=true
         elseif w.defect~=0 then
             w.defect=0
         end
+        w.ripe=0
         Shape.set(w)
         w.cost=round(w.value*(chance(s,.024) and .96 or range(s,1.19,1.55)))
         list[#list+1]=w

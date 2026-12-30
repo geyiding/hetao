@@ -53,7 +53,8 @@ function A.draw(app,base,act)
             local selected=s.selected==i
             local y=base-159
             if selected then P.glow(x,base-53,76,0xFEC34A,47) end
-            text(x,y,D.varieties[f.type].short,selected and 18 or 15,selected and gold or white,nil,"bold",110,255,true)
+            local gTag=D.guaranteeInfo(f).short
+            text(x,y,D.varieties[f.type].short.."·"..gTag,selected and 16 or 13,selected and gold or white,nil,"bold",120,255,true)
             P.hit(selected and "fruit" or "pick"..i,x-62,y+12,124,123,selected and "fruit" or "choice",i)
             P.plaque(x-48,base-20,96,32,selected and "gold" or "ink",6)
             text(x,base-5,"¥ "..P.money(f.cost),17,selected and 0x462006 or white,nil,"bold",83)
@@ -72,9 +73,10 @@ function A.draw(app,base,act)
         btn("finalExit",16,act,358,55,"折现离场   "..P.money(G.total(s)),"lacquer","exit")
         return
     end
-    text(195,y+39+space*.21,D.title(w),26,white,nil,"brush",355)
-    text(195,y+39+space*.49,string.format("%s    %.1f mm     %d g",D.events[s.event].name,w.outer,w.grams),15,gold,nil,"bold",345)
-    text(195,y+39+space*.77,s.perks[3] and w.insight or w.clue.."，"..w.skin,15,P.soft,nil,nil,355)
+    local gInfo=D.guaranteeInfo(w)
+    text(195,y+39+space*.18,D.title(w).." · "..gInfo.short,25,white,nil,"brush",355)
+    text(195,y+39+space*.45,string.format("%.1f mm   %d g   ·   %s",w.outer,w.grams,w.skin),14,(w.huskPinhole or w.huskBruise) and P.red or gold,nil,"bold",350)
+    text(195,y+39+space*.74,gInfo.rule,14,w.guarantee==2 and gold or w.guarantee==1 and P.jade or P.soft,nil,nil,355)
     btn("shuffle",14,act,117,54,s.rerolled and "已换过" or "换一组 25",not s.rerolled and s.cash>=85 and "dark" or "dull")
     if w.cost<=s.cash then btn("buy",142,act,233,54,"开第 "..(s.opened+1).." 颗   ¥"..P.money(w.cost),"lacquer")
     elseif G.canBuy(s) then btn("cheaper",142,act,233,54,"选能买的","jade")

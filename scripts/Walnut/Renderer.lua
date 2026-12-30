@@ -143,11 +143,22 @@ function P.coin(x,y,r)
     P.fill(x-r*.34,y-r*.34,r*.68,r*.68,0x8C4F17,255,1)
     P.fill(x-r*.23,y-r*.23,r*.48,r*.48,0x482411,255,1)
 end
-function P.seal(x,y,str)
+function P.seal(x,y,str,bgCol)
+    local n=utf8.len(str) or 2
     nvgSave(vg) nvgTranslate(vg,x,y) nvgRotate(vg,-.08)
-    P.fill(-10,-17,20,34,0xAA2E1C,246,3)
-    P.text(0,-7,str:sub(1,3),13,0xFFE0B9,nil,"serif")
-    P.text(0,7,str:sub(4),13,0xFFE0B9,nil,"serif")
+    if n<=2 then
+        P.fill(-10,-17,20,34,bgCol or 0xAA2E1C,246,3)
+        P.text(0,-7,str:sub(1,3),13,0xFFE0B9,nil,"serif")
+        P.text(0,7,str:sub(4),13,0xFFE0B9,nil,"serif")
+    else
+        P.fill(-11,-20,22,40,bgCol or 0xAA2E1C,246,3)
+        local c1=str:sub(1,3)
+        local c2=str:sub(4,6)
+        local c3=str:sub(7,9)
+        P.text(0,-12,c1,11,0xFFE0B9,nil,"serif")
+        P.text(0,0,c2,11,0xFFE0B9,nil,"serif")
+        P.text(0,12,c3,11,0xFFE0B9,nil,"serif")
+    end
     nvgRestore(vg)
 end
 function P.rule(y,w)

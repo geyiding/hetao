@@ -59,7 +59,7 @@ local function quote(w,r)
     -- Before base or both cheeks (or >=45% shell) are exposed, estimate inner
     -- edge ONLY from visible husk diameter & visible skin firmness (no peeking!).
     local edgeKnown=seen.base or (seen.left and seen.right) or (r.area or 0)>=.45
-    local thickCue=(w.skin=="果皮发硬")
+    local thickCue=(w.skin=="果皮发硬" or w.skin=="果皮偏厚发硬")
     local edgePrice
     if edgeKnown then
         edgePrice=tags[8].k
@@ -84,8 +84,8 @@ local function quote(w,r)
         ribK=tags[1].k
     elseif seen.tip or seen.front then
         if tipRibs==3 then
-            -- Suspense premium: looks like 3 ribs from top/front, base still unverified
-            ribK=3.0
+            -- Guaranteed 3-rib contract has much higher prior probability of passing base check
+            ribK=(w.guarantee==2) and 5.2 or 3.0
         elseif tipRibs==4 then
             ribK=7.0
         else
@@ -132,13 +132,22 @@ local function quote(w,r)
     -- 9) Seam thickness (薄棱 0.96 / 中棱 1.0 / 厚棱 1.06 / 厚薄不均 0.90)
     local thickK=(seen.front or seen.base) and tags[10].k or 1.0
 
-    -- 10) Defects & strict zero-peek back-side risk discount:
-    -- Yellow tip (defect==3) lives at the tip; back defects (1,2,4) live on the back.
+    -- 10) Maturity (熟透 1.0 / 夹生 0.42 / 糠籽 0.08) — zero-peek until shell exposed!
+    local ripeK
+    if seen.ripe or (r.area or 0)>.01 then
+        ripeK=tags[11].k
+    else
+        local g=w.guarantee or 0
+        ripeK=(g==1 or g==2) and .96 or ((w.tint or .5)<.44 and .78 or .91)
+    end
+
+    -- 11) Defects & strict zero-peek back-side risk discount:
+    -- Physically coupled with visible husk bruise / pinhole — NEVER reads w.defect!
     local tipFlawK=1.0
     if seen.tip then
         tipFlawK=(w.defect==3) and Shape.flaw[4].k or 1.0
     else
-        tipFlawK=.97
+        tipFlawK=((w.tint or .5)<.46) and .92 or .98
     end
 
     local backFlawK
@@ -146,20 +155,26 @@ local function quote(w,r)
         -- Fatal back defect actually uncovered: immediate crash (0.16 / 0.10 / 0.065)!
         backFlawK=(w.defect==1 or w.defect==2 or w.defect==4) and tags[9].k or 1.0
     else
-        -- NEVER read w.defect here! Discount purely from visible husk spots & back coverage.
+        -- NEVER read w.defect here! Discount strictly from visible husk signs & back coverage.
         local backCov=r.backCov or backCoverage(r)
-        local baseRisk=(w.spots and w.spots>.8) and .62 or .74
+        local baseRisk
+        if w.huskPinhole then
+            baseRisk=.34 -- Visible pinhole on back: high wormhole risk, huge upside if unpierced!
+        elseif w.huskBruise or (w.spots and w.spots>.8) then
+            baseRisk=.46 -- Visible dark bruise on back: high yinpi risk, huge upside if clean!
+        else
+            baseRisk=.84 -- Clean husk: only invisible natural crack risk remains
+        end
         local cleared=min(1,backCov/.82)
-        -- As back is rubbed clean with no bad finding, risk discount lifts smoothly to 1.0!
         backFlawK=baseRisk+(1.0-baseRisk)*cleared
     end
 
-    local raw=edgePrice*ribK*frameK*grainK*pileK*bellyK*tipK*baseK*thickK*tipFlawK*backFlawK
+    local raw=edgePrice*ribK*frameK*grainK*pileK*bellyK*tipK*baseK*thickK*ripeK*tipFlawK*backFlawK
 
     -- Market stall event bonuses (only applied on publicly visible/discovered facts)
     local ev=w.stallEvent
     if ev==5 then raw=raw*1.12 end
-    if ev==4 and edgeKnown and w.edge>=45 and not seen.bad and not (seen.tip and w.defect==3) then
+    if ev==4 and edgeKnown and w.edge>=45 and not seen.bad and (w.ripe or 0)==0 and not (seen.tip and w.defect==3) then
         raw=raw*1.15
     end
 
@@ -182,9 +197,15 @@ local function quote(w,r)
     if fullyRevealed and ev~=4 and ev~=5 then
         result=w.value
     end
+
+    -- Apply stall guarantee refund floor once triggering fault is actually exposed!
+    local gFloor=D.guaranteeFloor(w,seen)
+    if gFloor>result then result=gFloor end
     return result
 end
 local function tipLabel(w)
+    if (w.ripe or 0)==2 then return "壳灰发空，竟是空壳糠籽！" end
+    if (w.ripe or 0)==1 then return "壳色惨白，竟是夹生嫩果！" end
     local _,_,tipCode=Shape.codes(w)
     local tipName=Shape.tip[tipCode].name
     local tr=D.tipRibs(w)
@@ -232,8 +253,10 @@ function R.quickTip(w)
     r.cap,r.rotation,r.area=true,nil,max(r.area or 0,.048)
     r.backCov=backCoverage(r)
     r.seen.tip=true
+    r.seen.ripe=true
     r.offer=quote(w,r)
-    r.events={{key="tip",label=tipLabel(w),delta=r.offer-w.cost}}
+    local _,gMsg=D.guaranteeFloor(w,r.seen)
+    r.events={{key="tip",label=gMsg or tipLabel(w),delta=r.offer-w.cost}}
 end
 function R.expose(w,wasTip)
     local r=w.rub or blank(w,wasTip)
@@ -339,10 +362,17 @@ end
 local function record(w,r,key,label)
     local previous=r.offer
     local first=key and not r.seen[key] or false
+    local firstRipe=not r.seen.ripe
+    r.seen.ripe=true
     if key=="base" and w.shortRib then
         r.seen.half=true
     end
-    if first and (key=="ls" or key=="rs") then
+    if firstRipe and (w.ripe or 0)>0 then
+        local _,gMsg=D.guaranteeFloor(w,r.seen)
+        label=gMsg or ((w.ripe==2) and "壳灰发空，竟是空壳糠籽！" or "壳色惨白，竟是夹生嫩果！")
+    elseif key=="base" and w.guarantee==2 and w.ribs<3 then
+        label="保三棱违约！底部未通，全额退本"
+    elseif first and (key=="ls" or key=="rs") then
         local _,fCode=Shape.codes(w)
         local fName=Shape.frame[fCode].name
         local pName=w.height/w.edge<.89 and "矮桩" or w.height/w.edge>.97 and "高桩" or "中桩"
