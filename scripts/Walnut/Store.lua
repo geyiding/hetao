@@ -167,7 +167,7 @@ function M:finish(day)
     d.started=false
     d.games=d.games+1
     d.run.record=d.games==1 or score>d.best
-    d.run.profit=score-G.START
+    d.run.profit=score-G.baseCapital(d.run)
     d.run.day=day
     if day and (d.daily.day~=day or d.run.profit>d.daily.profit) then
         d.daily={day=day,profit=d.run.profit}

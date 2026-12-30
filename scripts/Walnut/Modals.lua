@@ -6,6 +6,7 @@ local Notes=require("Walnut/UpdateNotes")
 local M={}
 local Drawers=require("Walnut/Drawers")
 local Store=require("Walnut/Store")
+local Ads=require("Walnut/Ads")
 local text,btn,white,gold,soft,jade,red=P.text,P.button,P.white,P.gold,P.soft,P.jade,P.red
 local function line(y,s,col,size)
     text(195,y,s,size or 15,col or white,nil,nil,304)
@@ -150,13 +151,20 @@ local function catalog(app)
         btn("filter"..i,12+(i-1)*93,71,87,33,v[2],app.filter==v[1] and "gold" or "dark","filter",v[1],14)
     end
 
+    local adBusy=Ads.busy()
     if #layout.slots==0 then
         local ey=layout.top+16
         local eh=math.max(176,layout.cardY-ey-12)
         P.plaque(16,ey,358,eh,"board",12)
-        text(195,ey+eh*.32,app.filter=="all" and "藏匣待填" or "暂无这类藏品",28,gold,nil,"brush")
-        line(ey+eh*.55,"在市集选「买下入库」存青皮，或剥净后存入仓库",soft,14)
-        btn("visitMarket",100,ey+eh*.72,190,44,"去挑青皮","jade","market")
+        text(195,ey+eh*.26,app.filter=="sealed" and "暂无未开青皮" or app.filter=="all" and "藏匣待填" or "暂无这类藏品",26,gold,nil,"brush")
+        if app.filter=="sealed" then
+            line(ey+eh*.47,"看一次激励视频，随机免费领 3 颗未开青皮入库",white,13.5)
+            btn("adFreeSealedEmpty",44,ey+eh*.62,302,44,Ads.label("看广告随机领 3 颗未开青皮"),adBusy and "dull" or "gold","adFreeSealed",nil,15)
+            btn("visitMarket",115,ey+eh*.82,160,34,"去市集挑青皮","dark","market",nil,13.5)
+        else
+            line(ey+eh*.52,"在市集选「买下入库」存青皮，或剥净后存入仓库",soft,14)
+            btn("visitMarket",100,ey+eh*.72,190,44,"去挑青皮","jade","market")
+        end
     else
         for _,slot in ipairs(layout.slots) do
             local w,x,t,sz=slot.fruit,slot.x,slot.y,slot.size
@@ -235,7 +243,12 @@ local function catalog(app)
         text(26,cy+66,string.format("青皮外径 %.1f mm   ·   重 %d g   ·   %s",w.outer,w.grams,w.clue),13.5,white,"l","bold",338)
         text(26,cy+91,"外观："..w.skin.."   ·   原封保存，内部品相不变",13,soft,"l",nil,338)
         text(26,cy+115,gInfo.name.."："..gInfo.rule,13,w.guarantee==2 and gold or jade,"l","bold",338)
-        btn("catOpenGreen",24,btnY,342,44,"取出开皮（已付，不重复扣款）","lacquer","openStoredDirect",sel.idx,15)
+        if app.filter=="sealed" then
+            btn("catOpenGreen",24,btnY,158,44,"取出开皮","lacquer","openStoredDirect",sel.idx,14.5)
+            btn("adFreeSealed",190,btnY,176,44,Ads.label("看广告领 3 颗青皮"),adBusy and "dull" or "gold","adFreeSealed",nil,14)
+        else
+            btn("catOpenGreen",24,btnY,342,44,"取出开皮（已付，不重复扣款）","lacquer","openStoredDirect",sel.idx,15)
+        end
     elseif w.b then
         local pct=D.pairPct(w)
         local pctCol=pct>=95.5 and gold or jade
@@ -342,7 +355,7 @@ function M.draw(app)
         btn("openStored",177,y+264,174,49,"取出开皮","lacquer")
     elseif m=="raceMenu" then
         local y=box(app,"竞技场 · 比赛中",316)
-        line(y+110,"第 "..s.opened.." 颗   ·   剩余 "..(12-s.opened).." 颗",gold,18)
+        line(y+110,"第 "..s.opened.." 颗   ·   剩余 "..math.max(0,G.limit(s)-s.opened).." 颗",gold,18)
         line(y+149,"返回经营会保留比赛进度",soft)
         btn("close",39,y+214,140,49,"继续比赛","jade")
         btn("toBusiness",190,y+214,162,49,"暂停回市集","dark")
@@ -457,7 +470,8 @@ function M.draw(app)
         line(y+105,"本局共开 "..s.opened.." 颗，配成 "..s.pairs.." 对",soft)
         line(y+145,"现钱 "..P.money(s.cash).."   +   匣中折现 "..P.money(G.total(s)-s.cash),white)
         text(195,y+205,"¥ "..P.money(G.total(s)),40,gold,nil,"bold",300)
-        line(y+253,"本局盈亏  "..P.signed(G.total(s)-1000),G.total(s)>=1000 and jade or red,18)
+        local cap=G.baseCapital(s)
+        line(y+253,"本局盈亏  "..P.signed(G.total(s)-cap),G.total(s)>=cap and jade or red,18)
         local paired=false
         for _,w in ipairs(s.bag) do if G.bestMatch(s,w) then paired=true break end end
         line(y+295,paired and "匣中还有能配对的单只，先看看？" or "确认后整匣卖出，本局结束",soft)

@@ -21,7 +21,9 @@ function G.total(s)
     for _,w in ipairs(s.bag) do n=n+w.value end
     return n
 end
-function G.closed(s) return not s.business and s.opened>=G.LIMIT end
+function G.limit(s) return G.LIMIT+(s.extraLimit or 0) end
+function G.baseCapital(s) return G.START+(s.adFund or 0) end
+function G.closed(s) return not s.business and s.opened>=G.limit(s) end
 function G.canBuy(s)
     if G.closed(s) then return false end
     for _,w in ipairs(s.stock) do if w.cost<=s.cash then return true end end
@@ -283,6 +285,40 @@ function G.applyTicket(s,token)
     end
     return false
 end
+-- Rewarded ad #1: Arena reached opening limit -> watch ad for +6 more walnuts.
+function G.adArenaExtra(s)
+    if s.business or s.stage~="market" or not G.closed(s) then return false end
+    s.extraLimit=(s.extraLimit or 0)+6
+    s.stock=D.basket(s)
+    s.selected=bestAffordable(s)
+    s.rerolled=false
+    return true
+end
+-- Rewarded ad #2: Arena out of affordable chips -> watch ad for +1,000 chips.
+function G.adArenaFund(s)
+    if s.business or s.stage~="market" or G.closed(s) or G.canBuy(s) then return false end
+    s.adFund=(s.adFund or 0)+1000
+    s.cash=s.cash+1000
+    s.selected=bestAffordable(s)
+    return true
+end
+-- Rewarded ad #3: Warehouse "未开" filter -> watch ad for 3 random sealed green walnuts.
+function G.adFreeSealed(s)
+    if not s.business or s.stage~="market" then return false end
+    local savedEvent=s.event
+    local batch=D.basket(s)
+    s.event=savedEvent
+    for i=1,3 do
+        local w=batch[i]
+        if w then
+            w.cost=0
+            w.guarantee=0
+            w.insight=D.guaranteeInfo(w).rule
+            s.sealed[#s.sealed+1]=w
+        end
+    end
+    return true
+end
 function G.leave(s)
     if s.business or s.stage~="market" then return false end
     s.liquidated=G.total(s)-s.cash
@@ -302,9 +338,12 @@ local function fruit(w)
         (w.ripe==nil or (w.ripe>=0 and w.ripe<=2)) and (w.guarantee==nil or (w.guarantee>=0 and w.guarantee<=3))
 end
 function G.valid(s)
-    if type(s)~="table" or not amount(s.cash) or not amount(s.opened) or (not s.business and s.opened>G.LIMIT)
+    if type(s)~="table" or not amount(s.cash) or not amount(s.opened)
+        or (s.extraLimit~=nil and not amount(s.extraLimit))
+        or (s.adFund~=nil and not amount(s.adFund))
+        or (not s.business and s.opened>G.limit(s))
         or not amount(s.seed) or s.seed==0 or not amount(s.sold) or not amount(s.paid)
-        or G.START+s.sold-s.paid~=s.cash or type(s.perks)~="table" or #s.perks~=6
+        or G.baseCapital(s)+s.sold-s.paid~=s.cash or type(s.perks)~="table" or #s.perks~=6
         or not amount(s.full) or s.full>s.opened or not amount(s.high) or not amount(s.pairs) then return false end
     for _,name in ipairs({"bag","shop","stock","offers"}) do if type(s[name])~="table" then return false end end
     if s.sealed~=nil then

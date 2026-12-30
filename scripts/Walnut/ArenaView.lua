@@ -3,6 +3,7 @@
 local P=require("Walnut/Renderer")
 local G=require("Walnut/GameState")
 local D=require("Walnut/Data")
+local Ads=require("Walnut/Ads")
 local A={}
 local text,btn,gold,white=P.text,P.button,P.gold,P.white
 local function flag(x,y,w,h)
@@ -29,7 +30,7 @@ function A.header(app)
         btn("exit",267,53,111,39,"结账离场","ink")
         return
     end
-    local p=G.total(s)-G.START
+    local p=G.total(s)-G.baseCapital(s)
     P.fill(10,55,370,63,0x071624,225,7)
     text(67,70,"可用本金",13,P.soft)
     text(67,94,P.money(s.cash),21,white,nil,"bold",104)
@@ -37,11 +38,14 @@ function A.header(app)
     text(192,70,"预计净盈利",13,P.soft)
     text(192,94,P.signed(p),22,p>=0 and P.jade or P.red,nil,"bold",116)
     btn("exit",261,65,110,41,"结账离场","gold")
-    text(14,137,"已开 "..s.opened.." / 12",14,gold,"l","bold",95,255,true)
-    for i=1,12 do
-        local x=111+(i-1)*22.2
-        P.fill(x,132,18,9,0x160E09,238,2)
-        P.fill(x+1,133,16,7,i<=s.opened and 0xF4BC5B or 0x435776,255,2)
+    local lim=G.limit(s)
+    text(14,137,"已开 "..s.opened.." / "..lim,14,gold,"l","bold",95,255,true)
+    local step=264/lim
+    local bw=math.max(4,step-4)
+    for i=1,lim do
+        local x=111+(i-1)*step
+        P.fill(x,132,bw,9,0x160E09,238,2)
+        P.fill(x+1,133,math.max(2,bw-2),7,i<=s.opened and 0xF4BC5B or 0x435776,255,2)
     end
 end
 function A.draw(app,base,act)
@@ -67,19 +71,32 @@ function A.draw(app,base,act)
     btn("bag",15,y,173,39,"本局藏品  "..#s.bag,"ink")
     btn("shop",201,y,173,39,"配对区  "..#s.shop,"ink")
     local space=act-y-39
+    local busy=Ads.busy()
     if not w then
-        text(195,y+39+space*.31,"十二颗已开完",28,gold,nil,"brush")
-        text(195,y+39+space*.69,"藏品将一起折现，可先去配对区找对",15,white)
-        btn("finalExit",16,act,358,55,"折现离场   "..P.money(G.total(s)),"lacquer","exit")
+        local lim=G.limit(s)
+        text(195,y+39+space*.26,lim.." 颗已开完",28,gold,nil,"brush")
+        text(195,y+39+space*.58,"看广告可再开 6 颗冲榜，或直接折现离场",14.5,white,nil,nil,354)
+        btn("adArenaExtra",14,act,202,55,Ads.label("看广告再开 6 颗"),busy and "dull" or "jade","adArenaExtra",nil,16)
+        btn("finalExit",224,act,152,55,"折现 ¥"..P.money(G.total(s)),busy and "dull" or "lacquer","exit",nil,16)
         return
     end
     text(195,y+39+space*.15,D.title(w),24,white,nil,"brush",340)
     text(195,y+39+space*.39,string.format("%.1f mm   ·   %d g",w.outer,w.grams),14.5,gold,nil,"bold",340)
     P.huskTagCloud(D.huskTags(w),y+39+space*.74,364,true)
-    btn("shuffle",14,act,117,54,s.rerolled and "已换过" or "换一组 25",not s.rerolled and s.cash>=85 and "dark" or "dull")
-    if w.cost<=s.cash then btn("buy",142,act,233,54,"开第 "..(s.opened+1).." 颗   ¥"..P.money(w.cost),"lacquer")
-    elseif G.canBuy(s) then btn("cheaper",142,act,233,54,"选能买的","jade")
-    elseif #s.bag>0 then btn("sellLots",142,act,233,54,"出售本局藏品","jade","bag")
-    else btn("shortExit",142,act,233,54,"结账离场","lacquer","exit") end
+    if w.cost<=s.cash then
+        btn("shuffle",14,act,117,54,s.rerolled and "已换过" or "换一组 25",not s.rerolled and s.cash>=85 and "dark" or "dull")
+        btn("buy",142,act,233,54,"开第 "..(s.opened+1).." 颗   ¥"..P.money(w.cost),"lacquer")
+    elseif G.canBuy(s) then
+        btn("shuffle",14,act,117,54,s.rerolled and "已换过" or "换一组 25",not s.rerolled and s.cash>=85 and "dark" or "dull")
+        btn("cheaper",142,act,233,54,"选能买的","jade")
+    else
+        -- Arena 1,000 chips exhausted: offer rewarded ad for +1,000 chips alongside sell/exit!
+        btn("adArenaFund",14,act,224,54,Ads.label("看广告领 1,000 筹码"),busy and "dull" or "jade","adArenaFund",nil,16)
+        if #s.bag>0 then
+            btn("sellLots",246,act,130,54,"卖藏品","dark","bag",nil,16)
+        else
+            btn("shortExit",246,act,130,54,"结账离场","lacquer","exit",nil,16)
+        end
+    end
 end
 return A

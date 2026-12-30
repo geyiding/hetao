@@ -70,7 +70,7 @@ local function top(app)
         if s.business and app.spec.pair and not app.overlay then
             button("bareHold",181,51,91,37,app.rawHold and "松开还原" or "按住看白茬",app.rawHold and "gold" or "dark",nil,nil,14)
         else
-            text(220,69,owned and Care.label(owned) or s.business and "经营中" or "竞技余"..(12-s.opened).."颗",14,s.business and jade or gold,nil,"bold",98,255,true)
+            text(220,69,owned and Care.label(owned) or s.business and "经营中" or "竞技余"..math.max(0,G.limit(s)-s.opened).."颗",14,s.business and jade or gold,nil,"bold",98,255,true)
         end
     end
     P.circle(186,30,12,0x231508,148)
@@ -724,10 +724,11 @@ local function endPage(app)
     P.fade(0,y-35,390,41,0x060F20,0,224)
     P.fill(0,y+6,390,h-y-6,0x060F20,224)
     P.fade(0,0,390,160,0x22180E,233,16)
-    text(195,86,s.record and "创下新高" or s.final>=1000 and "满载而归" or "下回再战",41,gold,nil,"brush",340,255,true)
+    local cap=G.baseCapital(s)
+    text(195,86,s.record and "创下新高" or s.final>=cap and "满载而归" or "下回再战",41,gold,nil,"brush",340,255,true)
     text(195,y+8,"竞技场 · 离场总额",18,white,nil,"serif")
     text(195,y+54,"¥ "..money(s.final),40,gold,nil,"bold",350,255,true)
-    tagLine("本金 1,000    本局盈亏 "..signed(s.final-1000),y+95,s.final>=1000 and jade or red)
+    tagLine("本金 "..money(cap).."    本局盈亏 "..signed(s.final-cap),y+95,s.final>=cap and jade or red)
     P.rule(y+121)
     tagLine("开窗 "..s.opened.." 颗     全剥 "..s.full.." 颗     配成 "..s.pairs.." 对",y+146,white)
     if h>800 then tagLine(s.high>0 and ("最赚一手   "..s.highName.."  +"..money(s.high)) or "见好就收，留得本钱再来",y+175) end

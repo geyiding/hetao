@@ -8,6 +8,7 @@ local Audio=require("Walnut/Audio")
 local Store=require("Walnut/Store")
 local Rank=require("Walnut/Rank")
 local Notes=require("Walnut/UpdateNotes")
+local Ads=require("Walnut/Ads")
 local App={}
 App.__index=App
 local min,max,abs,sin=math.min,math.max,math.abs,math.sin
@@ -122,6 +123,7 @@ function App:startFx(kind,lock)
     self.lock=lock or .16
 end
 function App:switchMode(s)
+    Ads.dispose()
     self.s=s
     self:go("market")
     self.fx=nil
@@ -130,11 +132,35 @@ function App:switchMode(s)
     self.lock=.25
 end
 function App:fresh()
+    Ads.dispose()
     local d=self.store.data
     d.run=G.new(seed())
     d.started=true
     self:switchMode(d.run)
     if not self.store:commit() then self:message(self.store.status) end
+end
+function App:watchAd(tag,grantFn,successMsg)
+    if Ads.busy() then
+        self:message("广告加载中，请稍候")
+        return
+    end
+    local targetState=self.s
+    local st=self.store
+    Ads.watch({
+        tag=tag,
+        onReward=function()
+            if self.s~=targetState then return end
+            if grantFn(targetState) then
+                if not st:commit() then self:message(st.status)
+                else self:message(successMsg) end
+                Audio.play("big")
+                self:pose()
+            end
+        end,
+        onFail=function(msg)
+            self:message(msg or "广告暂不可用，请稍后重试")
+        end,
+    })
 end
 function App:act(k,i)
     local s,st=self.s,self.store
@@ -143,6 +169,44 @@ function App:act(k,i)
     local cue="tap"
     self.lock=.12
     self.toastTime=0
+    if k=="adArenaExtra" then
+        if s.business or s.stage~="market" or not G.closed(s) then return end
+        self:watchAd("arena_extra6",function(run)
+            if G.adArenaExtra(run) then
+                self:resetView()
+                return true
+            end
+            return false
+        end,"奖励已发放！本局可再开 6 颗青皮")
+        return
+    elseif k=="adArenaFund" then
+        if s.business or s.stage~="market" or G.closed(s) or G.canBuy(s) then return end
+        self:watchAd("arena_fund1000",function(run)
+            if G.adArenaFund(run) then
+                self:resetView()
+                return true
+            end
+            return false
+        end,"筹码已到账！已补充 1,000 竞技筹码")
+        return
+    elseif k=="adFreeSealed" then
+        if not s.business or s.stage~="market" then return end
+        self:watchAd("warehouse_sealed3",function(biz)
+            if G.adFreeSealed(biz) then
+                self.filter="sealed"
+                self.catalogPage=1
+                self.catalogSel=1
+                self.catalogFruit=biz.sealed[#biz.sealed]
+                return true
+            end
+            return false
+        end,"已获赠 3 颗随机未开青皮，存入未开匣！")
+        return
+    end
+    if Ads.busy() then
+        self:message("广告加载中，请稍候")
+        return
+    end
     if self.bench and Bench.act(self,k,i) then
         self:pose()
         Audio.play("tap")
@@ -692,6 +756,7 @@ function App:pointer(phase,x,y,id)
 end
 function App:tick(dt,real)
     self.rank:update(real)
+    Ads.tick(dt)
     if self.paused then return end
     if self.guide or self.bench then
         if self.bench then Bench.tick(self,dt) else self.guide.age=self.guide.age+dt end
