@@ -131,9 +131,15 @@ function G.choose(s,i)
 end
 function G.shuffle(s)
     if s.stage~="market" or G.closed(s) then return false end
-    local free=s.business and not G.canBuy(s) and s.cash>=60
-    if not free and (s.rerolled or s.cash<85) then return false end
-    pay(s,free and 0 or 25)
+    if s.business then
+        -- Browsing the market in business mode is always free and unlimited.
+        s.stock=D.basket(s)
+        s.selected=bestAffordable(s)
+        s.rerolled=false
+        return true
+    end
+    if s.rerolled or s.cash<85 then return false end
+    pay(s,25)
     s.rerolled=true
     s.stock=D.basket(s)
     s.selected=bestAffordable(s)

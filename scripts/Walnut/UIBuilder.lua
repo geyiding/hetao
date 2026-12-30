@@ -299,7 +299,7 @@ local function tabMarket(app,base,r,cy,topY,act)
     P.rule(y+d*1.46,300)
     P.huskTagCloud(D.huskTags(w),y+d*2.68,364,false)
     local free=not G.canBuy(s) and s.cash>=60
-    if free then tagLine("余额不够买这一组，可以免费换一组",y+d*4,gold)
+    if free then tagLine("余额不够买这一组，可免费换一批看看",y+d*4,gold)
     elseif not G.canBuy(s) and #s.sealed>0 then tagLine("仓库里还有未开的青皮",y+d*4,jade)
     elseif s.business and not G.canBuy(s) and #s.bag==0 then
         tagLine("金币不够了，领取周转金继续经营",y+d*4,gold)
@@ -311,8 +311,9 @@ local function tabMarket(app,base,r,cy,topY,act)
         local ev=D.events[event]
         tagLine(event==1 and (s.opened==0 and "点左右换果，拖动细看青皮" or "点两旁换果，拖动转看背面") or ev.desc,y+d*4,jade)
     end
-    local reroll=free or not s.rerolled and s.cash>=85
-    mainAction("shuffle",12,94,act,free and "免费换组" or s.rerolled and "已换过" or "换组 25","dark",reroll)
+    local reroll=s.business or (not s.rerolled and s.cash>=85)
+    local rerollText=s.business and "换一批" or (s.rerolled and "已换过" or "换组 25")
+    mainAction("shuffle",12,94,act,rerollText,"dark",reroll)
     if w.cost<=s.cash then
         mainAction("buySealed",113,110,act,"买下入库","jade")
         mainAction("buy",230,148,act,"买下即开","lacquer")
