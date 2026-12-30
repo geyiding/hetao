@@ -221,16 +221,15 @@ function P.huskTagCloud(tags,centerY,maxWidth,compact)
             or  (w3 and 32 or w2 and 28 or 24)
         local chars=utf8.len(t.text) or #t.text
         local textW=chars*fs*1.02
-        local padX=w3 and 20 or 16
-        local helpW=t.help and (compact and 17 or 20) or 0
-        local pw=math.floor(textW+padX+helpW+.5)
+        local padX=w3 and 22 or 18
+        local pw=math.floor(textW+padX+.5)
         local cur=rows[#rows]
         local nextW=cur.w+(#cur.items>0 and gapX or 0)+pw
         if #cur.items>0 and nextW>limit then
             cur={items={},w=0,h=0}
             rows[#rows+1]=cur
         end
-        cur.items[#cur.items+1]={tag=t,w=pw,h=ph,fs=fs,helpW=helpW,textW=textW}
+        cur.items[#cur.items+1]={tag=t,w=pw,h=ph,fs=fs}
         cur.w=cur.w+(#cur.items>1 and gapX or 0)+pw
         if ph>cur.h then cur.h=ph end
     end
@@ -239,26 +238,20 @@ function P.huskTagCloud(tags,centerY,maxWidth,compact)
         totalH=totalH+row.h+(r>1 and gapY or 0)
     end
     local curY=centerY-totalH*.5
+    local tagIdx=0
     for _,row in ipairs(rows) do
         local x=195-row.w*.5
         local rowMid=curY+row.h*.5
         for _,it in ipairs(row.items) do
+            tagIdx=tagIdx+1
             local t=it.tag
             local y=rowMid-it.h*.5
             local r=math.min(8,it.h*.35)
             P.fill(x,y,it.w,it.h,t.bg,238,r)
             local stroke=t.weight>=3 and 1.55 or t.weight==2 and 1.2 or .95
             P.polygon({x+r,y,x+it.w-r,y,x+it.w,y+r,x+it.w,y+it.h-r,x+it.w-r,y+it.h,x+r,y+it.h,x,y+it.h-r,x,y+r},t.bd,235,stroke)
-            local tx=t.help and (x+(it.w-it.helpW)*.5+2) or (x+it.w*.5)
-            P.text(tx,rowMid,t.text,it.fs,t.fg,nil,t.weight>=2 and "bold" or "sans",it.w-10)
-            if t.help then
-                local qx=x+it.w-(compact and 11 or 13)
-                local qr=compact and 6.5 or 7.5
-                P.circle(qx,rowMid,qr,t.bg,255)
-                P.circle(qx,rowMid,qr,t.fg,220,1.1)
-                P.text(qx,rowMid-.3,"?",compact and 9.5 or 11,t.fg,nil,"bold",12)
-                P.hit("guaranteeHelp",x-3,y-4,it.w+6,it.h+8,"guaranteeHelp")
-            end
+            P.text(x+it.w*.5,rowMid,t.text,it.fs,t.fg,nil,t.weight>=2 and "bold" or "sans",it.w-10)
+            P.hit("huskTag"..tagIdx,x-2,y-3,it.w+4,it.h+6,"tagHelp",t)
             x=x+it.w+gapX
         end
         curY=curY+row.h+gapY

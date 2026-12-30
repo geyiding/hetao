@@ -507,6 +507,9 @@ function App:act(k,i)
         end
     elseif (k=="again" or k=="reset") and not s.business then
         self:fresh() cue="pick" self.lock=.32
+    elseif k=="tagHelp" and i then
+        self.tagHelpItem=i
+        self.modal="tagHelp"
     elseif k=="settings" or k=="help" or k=="restart" or k=="guaranteeHelp" then
         self.modal=k
     elseif k=="close" then

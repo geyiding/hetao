@@ -360,6 +360,63 @@ function M.draw(app)
     elseif m=="rank" then rank(app)
     elseif m=="settings" then prefs(app)
     elseif m=="help" then help(app)
+    elseif m=="tagHelp" then
+        local tag=app.tagHelpItem or {text="青皮特征",fg=gold,bg=0x2B1E12,bd=gold,weight=2}
+        local info=D.tagExplain(tag.text)
+        local isG=info.guarantee==true
+        local noStart={["）"]=true,["。"]=true,["，"]=true,["；"]=true,["」"]=true,["！"]=true,[")"]=true}
+        local function wrap(str,maxChars)
+            local lines,cur,n={}, "", 0
+            for _,c in utf8.codes(str) do
+                local ch=utf8.char(c)
+                if n>=maxChars and not noStart[ch] then
+                    lines[#lines+1]=cur cur=ch n=1
+                else
+                    cur=cur..ch n=n+1
+                end
+            end
+            if #cur>0 then lines[#lines+1]=cur end
+            return lines
+        end
+        local wLines=wrap(info.what,17)
+        local tLines=wrap(info.tip,19)
+        local hBox=218+#wLines*24+#tLines*22+(isG and 158 or 0)
+        local y=box(app,tag.text,hBox)
+        -- Weight & category pill
+        P.fill(95,y+84,200,26,tag.bg or 0x281B12,240,8)
+        P.polygon({101,y+84,289,y+84,295,y+90,295,y+104,289,y+110,101,y+110,95,y+104,95,y+90},tag.bd or gold,230,1.1)
+        text(195,y+97,info.badge,13,tag.fg or gold,nil,"bold",190)
+        local cy=y+134
+        for _,ln in ipairs(wLines) do
+            text(195,cy,ln,15,white,nil,"bold",316)
+            cy=cy+24
+        end
+        cy=cy+6
+        P.rule(cy,280)
+        cy=cy+20
+        for _,ln in ipairs(tLines) do
+            text(195,cy,ln,13.5,soft,nil,nil,316)
+            cy=cy+22
+        end
+        if isG then
+            cy=cy+8
+            P.rule(cy,280)
+            cy=cy+20
+            text(195,cy,"全部摊位担保对照",13.5,gold,nil,"bold",240)
+            local rows={
+                {"保熟",jade,"夹生/糠籽兜底退八成买价"},
+                {"不保熟",red,"便宜两成，夹生/糠籽自担"},
+                {"保三棱",gold,"底部未通底全额退买价（不保暗伤）"},
+                {"不保棱",0xFFCA7A,"鼓棱不保通底，赌通底大赚"},
+            }
+            for idx,item in ipairs(rows) do
+                local ry=cy+26+(idx-1)*29
+                P.fill(34,ry-10,58,21,0x241911,235,5)
+                text(63,ry+.5,item[1],12.5,item[2],nil,"bold",54)
+                text(102,ry+.5,item[3],12.5,white,"l",nil,252)
+            end
+        end
+        btn("close",85,y+hBox-60,220,44,"明白了","jade")
     elseif m=="guaranteeHelp" then
         local w=s.stock[s.selected]
         local cur=w and D.guaranteeInfo(w)

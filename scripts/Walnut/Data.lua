@@ -73,16 +73,112 @@ local GUARANTEE_STYLES={
     [2]={text="保三棱",weight=3,fg=0xFFE89E,bg=0x6E3E08,bd=0xF5C75B,help=true},
     [3]={text="不保棱",weight=3,fg=0xFFCA7A,bg=0x5E2E0E,bd=0xE59647,help=true},
 }
+local TAG_INFO={
+    ["保熟"]={
+        badge="重要权重 · 摊位担保",
+        what="摊主承诺此果已经长熟，剥出夹生嫩果或空壳糠籽时，卖出兜底退还八成买价。",
+        tip="门票略高一成半，但大大降低了开出白壳嫩果或空壳血本无归的风险。",
+        guarantee=true,
+    },
+    ["不保熟"]={
+        badge="重要权重 · 摊位担保",
+        what="摊主不担保成熟度，按毛果便宜约两成出售；若开出夹生或糠籽，风险全部自担。",
+        tip="一定要结合皮色（黄绿老熟 vs 翠绿嫩皮）和手感克重（压手 vs 明显发轻）来判断。",
+        guarantee=true,
+    },
+    ["保三棱"]={
+        badge="极高权重 · 顶级担保",
+        what="高价精品摊位的通底契约：若开到底部发现未通底（两棱半或双棱），全额退还买价。",
+        tip="不保背面阴皮、暗裂或虫眼！上手前务必转动青皮细看背面有无淤斑或针眼。",
+        guarantee=true,
+    },
+    ["不保棱"]={
+        badge="极高权重 · 风险赌局",
+        what="青皮侧面已显鼓棱，但摊主不保它能通到底；门票比保三棱低一大截，赌的是通不通底。",
+        tip="若真是通底三棱直接身价暴涨数倍；若半腰断棱成两棱半，则大幅贬值且不退赔。",
+        guarantee=true,
+    },
+    ["侧面鼓棱"]={
+        badge="极高权重 · 异形信号",
+        what="青皮外轮廓局部隆起，预示内部很可能长出了罕见的三棱甚至四棱核桃。",
+        tip="真正通底的三棱/四棱倍率高达 ×3.2 至 ×32，但也要防着半腰断棱的「两棱半」。",
+    },
+    ["背面见细针眼"]={
+        badge="极高权重 · 致命预警",
+        what="青皮背面留有蛀虫钻孔的微小黑点，拖动旋转青皮即可在背面亲眼看到。",
+        tip="大概率已蛀透内核成虫眼（贬值九成以上）；少数仅伤及外皮未蛀透，翻背无伤即是捡漏！",
+    },
+    ["背面带暗褐淤斑"]={
+        badge="极高权重 · 重伤预警",
+        what="青皮背面表皮沤黑或磕伤形成的暗褐淤斑，翻到背面肉眼可见。",
+        tip="约七成概率黑汁已渗入内壳形成大阴皮（大幅贬值）；若未渗入则不影响内核品相。",
+    },
+    ["明显发轻"]={
+        badge="极高权重 · 空壳预警",
+        what="同尺寸下克重明显偏轻，极可能是核仁干瘪未灌浆的「空壳糠籽」，或已被虫蛀空。",
+        tip="糠籽壳色枯灰几乎不值钱，遇到「不保熟」又「明显发轻」的青皮务必谨慎下手。",
+    },
+    ["底宽桩矮"]={
+        badge="重要权重 · 极品骨相",
+        what="青皮底盘宽阔、整体偏扁圆，预示内核大概率是文玩界最追捧的「矮桩」或「大平底」。",
+        tip="矮桩（×1.42）与大平底（×1.31）叠加可让单只与配对身价成倍抬升。",
+    },
+    ["果皮偏厚发硬"]={
+        badge="重要权重 · 缩水提示",
+        what="青皮果肉层比普通青皮更厚实坚硬，同样的外径去皮后，实际留下的内核边宽会小一圈。",
+        tip="核桃边宽每差 1mm 价格按指数跳动，厚皮青皮千万不能按外径乐观高估！",
+    },
+    ["果皮发硬"]={
+        badge="重要权重 · 缩水提示",
+        what="青皮果肉层比普通青皮更厚实坚硬，同样的外径去皮后，实际留下的内核边宽会小一圈。",
+        tip="核桃边宽每差 1mm 价格按指数跳动，厚皮青皮千万不能按外径乐观高估！",
+    },
+    ["翠绿嫩青皮"]={
+        badge="重要权重 · 偏嫩提示",
+        what="青皮颜色偏鲜嫩翠绿，说明下树时间偏早，果仁与骨质尚未完全老熟。",
+        tip="较容易开出惨白「夹生嫩果」（贬值近六成）或「黄尖」，无保熟时风险明显偏高。",
+    },
+    ["压手"]={
+        badge="重要权重 · 饱满利好",
+        what="拿在手里沉甸甸的很有分量，说明果仁饱满、骨质密度高，成熟度通常很稳。",
+        tip="高密度沉手的核桃极少出空壳糠籽，盘玩起来上色与手感也更出众。",
+    },
+    ["黄绿老熟皮"]={
+        badge="常规参考 · 成熟特征",
+        what="青皮已自然转微黄并带成熟斑点，表明挂树时间充足、自然老熟。",
+        tip="成熟度较稳，不易出夹生嫩果，但仍需转动观察背面是否有淤斑或针眼。",
+    },
+    ["两肩饱满"]={
+        badge="常规参考 · 轮廓特征",
+        what="青皮上半部圆润饱满，属于规整均衡的常见外轮廓，中规中矩。",
+        tip="最终品相要看开皮后的边宽、对称度（板正/偏肩）与筋纹深浅。",
+    },
+    ["青皮紧实"]={
+        badge="常规参考 · 正常皮质",
+        what="青皮厚度与紧致度都处于正常范围，没有明显的厚皮缩水或早摘发嫩迹象。",
+        tip="可按常规去皮厚度估算内核尺寸，重点结合尺寸、克重与背面外观综合判断。",
+    },
+    ["偏轻"]={
+        badge="常规参考 · 分量提示",
+        what="相比同外径沉手果略轻一些，可能是皮薄核小，或骨质略松、略早下树。",
+        tip="不像「明显发轻」那么危险，但赌「不保熟」毛果时建议留足安全边际。",
+    },
+}
+function D.tagExplain(label)
+    local info=TAG_INFO[label]
+    if info then return info end
+    return {badge="青皮线索",what="来自青皮外观或手感的公开特征，可辅助判断内部内核品相。",tip="可拖动旋转青皮全方位观察后再决定是否下手。"}
+end
 -- Build public husk tags ordered by price impact weight (zero peeking at hidden interior).
 function D.huskTags(w)
     ---@type table[]
     local out={}
     local g=GUARANTEE_STYLES[w.guarantee or 0] or GUARANTEE_STYLES[0]
-    out[#out+1]={text=g.text,weight=g.weight,fg=g.fg,bg=g.bg,bd=g.bd,help=true,order=1}
+    out[#out+1]={text=g.text,weight=g.weight,fg=g.fg,bg=g.bg,bd=g.bd,order=1}
     local function push(label,ord)
         if not label or label=="" then return end
         local st=TAG_STYLES[label] or {weight=1,fg=0xDCD2BE,bg=0x261E16,bd=0x7F6E56}
-        out[#out+1]={text=label,weight=st.weight,fg=st.fg,bg=st.bg,bd=st.bd,help=false,order=ord}
+        out[#out+1]={text=label,weight=st.weight,fg=st.fg,bg=st.bg,bd=st.bd,order=ord}
     end
     local clue=w.clue or ""
     local sep=clue:find("，")
