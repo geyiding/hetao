@@ -33,6 +33,7 @@ local opening=run.current
 for i=1,120 do
     if i<=60 then
         local w=biz.stock[1]
+        w.bone=2 -- plain sale fixture, no collector bonus
         w.value=w.cost+3
         assert(G.buy(biz,1) and G.strip(biz) and G.finishClean(biz) and G.dispose(biz,false))
     else

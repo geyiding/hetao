@@ -40,7 +40,7 @@ local function rank(app)
     app.boardPage=math.min(app.boardPage,maxPage)
     local start=(app.boardPage-1)*5
     line(y+150,tab=="daily" and "今日最高单局净盈利  ·  北京时间零点换榜" or
-        online and "历史最高单局净盈利  ·  每人只取一局" or "最近十局   ·   离场金额减去 1,000 本金",soft,13)
+        online and "历史最高单局净盈利  ·  每人只取一局" or "最近十局 · 净利已扣追加本金，旧局显示离场额",soft,13)
     if #rows==0 then
         text(195,y+246,online and board.busy and "正在查榜" or online and "暂无云端成绩" or "还没有离场记录",22,white,nil,"serif")
         line(y+284,online and board.status or "去竞技场开一局，离场后记入战绩",soft)
@@ -54,8 +54,8 @@ local function rank(app)
                 text(52,ry+22,i+start,17,gold,nil,"bold")
                 local desc=online and row.name or ("开 "..row.count.." 颗    配 "..row.pairs.." 对")
                 text(79,ry+22,desc,15,row.me and jade or white,"l",nil,141)
-                local net=online and row.score or row.score-G.START
-                text(337,ry+22,profit(net),17,net<0 and red or gold,"r","bold",112)
+                local net=online and row.score or row.profit
+                text(337,ry+22,net and profit(net) or "离场 "..P.money(row.score),17,net and net<0 and red or gold,"r","bold",112)
                 P.line(40,ry+44,350,ry+44,gold,1,45)
             end
         end
@@ -106,13 +106,13 @@ local function cards(app)
     line(y+101,"持有 "..count.." 张    ·    日榜第一名次日获得",gold,16)
     line(y+132,"选择仓库单只，生成匹配核桃并直接成对",soft,14)
     local picks={}
-    for i,w in ipairs(d.business.bag) do if not w.b then picks[#picks+1]=i end end
+    for i,w in ipairs(d.business.bag) do if G.canCard(w) then picks[#picks+1]=i end end
     if d.pending then
         line(y+236,"上次的配对正在核实",white,19)
         line(y+276,app.rank.status,soft)
         btn("retryCards",91,y+355,208,47,"重新核对",app.rank.busy and "dull" or "jade")
     elseif count==0 or #picks==0 then
-        line(y+239,count==0 and "还没有配对卡" or "仓库里还没有单只",white,21)
+        line(y+239,count==0 and "还没有配对卡" or "暂无可配对的非零价单只",white,21)
         line(y+275,count==0 and "竞技场每天都能参加，不限次数" or "剥完刷净后选择「存入仓库」",soft)
         btn("arena",49,y+359,140,48,"去竞技场","lacquer")
         btn("retryCards",200,y+359,141,48,"核对奖励",app.rank.busy and "dull" or "ink")
@@ -298,6 +298,7 @@ local function catalog(app)
         local careLine=patMult>1.005
             and string.format("%s(%d%%) · 包浆增值 ×%.2f（裸价 ¥%s）",Care.label(w),prog,patMult,P.money(w.value))
             or (D.reason(w).." · "..Care.label(w))
+        if (w.repair or 1)>1 then careLine=require("Walnut/Shape").options(w.type,18)[w.repair].name.." · "..careLine end
         text(26,cy+88,careLine,13,patMult>1.005 and jade or soft,"l",nil,338)
         if w.reserved then
             text(26,cy+114,"配对卡核实中，完成后将自动合成双生绝配",13,gold,"l","bold",338)
@@ -341,10 +342,10 @@ end
 local function help(app)
     local y=box(app,"开果门道",590)
     local tips={
-        {"经营","买下入库可原封保存，买走哪颗就补哪颗。","青皮首次擦动前，也可选择先存起来。"},
+        {"经营","买下入库可原封保存，买走哪颗就补哪颗。","未露核可原封入库，开窗出价随摊主略有浮动。"},
         {"下刀","按住青皮擦开，拖动任何空白处转动。","来回刷去果肉，或全剥后一键刷洗。"},
         {"找对","留好单只，进仓库或成品摊对尺寸。","点正面、侧面、尖或底，再点叠比看差异。"},
-        {"盘玩","在经营仓库选成品，阴干后交替盘刷。","点色珠看养护门道。盘色不影响估价。"},
+        {"盘玩","在经营仓库选成品，阴干后继续盘刷。","盘玩可增值，图鉴能预览满包浆效果。"},
         {"竞技","每局一千，最多十二颗。随时离场，净利打榜。","一天可玩多局，日榜冠军次日获配对卡。"},
     }
     for i,t in ipairs(tips) do
@@ -379,6 +380,7 @@ function M.draw(app)
         local w=app.cardTarget
         local pair=G.cardPair(w)
         local y=box(app,"使用配对卡？",342)
+        if not pair then line(y+145,"这颗核桃无法使用配对卡",white,17) return end
         line(y+111,D.title(w).."   ·   "..D.grade(w),gold,20)
         line(y+153,string.format("边 %.1f    肚 %.1f    高 %.1f mm",w.edge,w.belly,w.height),soft)
         line(y+196,"配成一对后价值 "..P.money(pair.value).." 金币",jade,18)

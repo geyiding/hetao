@@ -45,7 +45,7 @@ function App:resetView()
     self.overlay=false
     self.brush=nil
     self.readTime=nil
-    self.rubDirty=false
+    self.rubDirty,self.rubSince,self.lastRubSave=false,nil,nil
     self.manual=nil
     self.trial=nil
     self.rawHold=nil
@@ -186,6 +186,7 @@ function App:startFx(kind,lock,coins)
     self.lock=lock or .16
 end
 function App:switchMode(s)
+    self:cancelPointer()
     Ads.dispose()
     self.s=s
     self:go("market")
@@ -228,6 +229,10 @@ end
 function App:act(k,i)
     local s,st=self.s,self.store
     if st.uid~=Store.account() then return end
+    if st.locked and not self.guide and k~="settings" and k~="guide" and k~="close" and k~="help" then
+        self:message(st.status)
+        return
+    end
     local changed=false
     local cue="tap"
     self.lock=.12
@@ -368,7 +373,7 @@ function App:act(k,i)
         self.rank:sync(false)
     elseif k=="pickCard" and s.business then
         local w=s.bag[i]
-        if not w or w.b or w.reserved then return end
+        if not G.canCard(w) or w.reserved then return end
         local prevStack=self.modalStack
         local prevModal=self.modal
         self:go("bag",i)
@@ -499,7 +504,6 @@ function App:act(k,i)
     elseif k=="shuffle" then
         if G.shuffle(s) then self:resetView() cue="slide" changed=true end
     elseif k=="toBusiness" or k=="toWarehouse" then
-        self:saveRub()
         self:switchMode(st.data.business)
         if k=="toWarehouse" and self.s.stage=="market" then
             self:openCatalog()
@@ -685,7 +689,7 @@ function App:act(k,i)
             self:go("market")
             self.rank:sync(false)
             if s.record or s.final>=1500 then self:startFx("finish",.55) cue="big" else cue="cash" end
-        end
+        else self:message(st.status) end
     elseif (k=="again" or k=="reset") and not s.business then
         self:fresh() cue="pick" self.lock=.32
     elseif k=="tagHelp" and i then
@@ -706,7 +710,13 @@ function App:act(k,i)
     elseif k=="local" then self.boardPage=1 self.boardTab="local"
     elseif k=="boardPrev" then self.boardPage=max(1,self.boardPage-1)
     elseif k=="boardNext" then self.boardPage=self.boardPage+1
-    elseif k=="save" then if st:commit() then self.rank:sync(false) end self:message(st.status)
+    elseif k=="save" then
+        self:captureRub()
+        if st:commit() then
+            self.rubDirty,self.rubSince=false,nil
+            self.rank:sync(false)
+        end
+        self:message(st.status)
     elseif k=="music" or k=="sound" then
         st.data.prefs[k]=not st.data.prefs[k]
         Audio.refresh()
@@ -715,7 +725,8 @@ function App:act(k,i)
         self:pushModal("notes")
         changed=Notes.MarkRead(st.data.prefs)
     end
-    if changed and not st:commit() then self:message(st.status) end
+    local unchangedBag=k=="shuffle" or k=="cut" or k=="strip"
+    if changed and not st:commit(unchangedBag and "rub" or nil) then self:message(st.status) end
     if cue then Audio.play(cue) end
 end
 function App:pick(x,y)
@@ -724,15 +735,20 @@ function App:pick(x,y)
         if x>=b.x and y>=b.y and x<=b.x+b.w and y<=b.y+b.h then return b end
     end
 end
-function App:saveRub()
-    if not self.rubDirty then return end
-    self.rubDirty=false
+function App:captureRub()
     local w=self.s.current
     if w and w.rub then
         local q=self.spin
         w.rub.rotation=q and {q.w,q.x,q.y,q.z} or nil
     end
-    if not self.store:commit() then self:message(self.store.status) end
+end
+function App:saveRub(coalesce)
+    if not self.rubDirty then return end
+    self:captureRub()
+    if coalesce and self.lastRubSave and self.clock-self.lastRubSave<(self.store.quiet or .4) then return end
+    self.lastRubSave=self.clock
+    self.rubDirty,self.rubSince=false,nil
+    if not self.store:commit("rub") then self:message(self.store.status) end
 end
 function App:finishSweep()
     if self.s.stage~="clean" or self.fx then return end
@@ -751,6 +767,7 @@ function App:stamp(x,y,depth,pass,initial)
     b.x,b.y,b.depth,b.wash=x,y,depth,wash
     self.brush=b
     if not changed then return end
+    self.rubSince=self.rubSince or self.clock
     self.rubDirty=true
     self.lastGrit=self.clock
     if reported then
@@ -773,7 +790,7 @@ function App:cancelPointer()
     self:saveRub()
 end
 function App:pointer(phase,x,y,id)
-    if self.paused then return end
+    if self.paused or self.store.uid~=Store.account() then return end
     local down=self.down
     if phase=="Cancel" then self:cancelPointer() return end
     if phase=="Down" then
@@ -797,13 +814,12 @@ function App:pointer(phase,x,y,id)
         self.down={id=b.id,key=b.action,param=b.param,x=x,y=y,lx=x,ly=y,pid=id,dist=0}
         if b.id=="bareHold" then self.rawHold=true return end
         if self.bench then Bench.down(self,self.down,x,y) return end
-        local contact=not self.soldReveal and b.id=="fruit" and (self.s.stage=="knife" or self.s.stage=="window" or self.s.stage=="clean") and Stage.contact(x,y,true)
+        local contact=not self.store.locked and not self.soldReveal and b.id=="fruit" and (self.s.stage=="knife" or self.s.stage=="window" or self.s.stage=="clean") and Stage.contact(x,y,true)
         if contact then
             self.down.rub=true
             self.down.wash=self.cleaning or self.s.stage=="clean"
             self.down.held=0
             self.down.lastStamp=self.clock
-            self.down.savedAt=self.clock
             if not self.down.wash then self:stamp(x,y,25,nil,contact) else self.brush={x=x,y=y,wash=true,depth=0} end
         end
         return
@@ -847,7 +863,7 @@ function App:pointer(phase,x,y,id)
         if phase=="Up" then
             self.down=nil
             self.brush=nil
-            self:saveRub()
+            self:saveRub(true)
             if self.s.stage=="clean" and (self.s.current.rub.effort or 0)>=.995 then self:finishSweep() end
         end
         return
@@ -875,6 +891,10 @@ function App:tick(dt,real)
     self.rank:update(real)
     Ads.tick(dt)
     if self.paused then return end
+    if self.rubDirty and (self.clock-self.rubSince>=2.5 or
+        not self.down and self.clock-self.lastGrit>=(self.store.quiet or .4)) then
+        self:saveRub()
+    end
     if self.guide or self.bench then
         if self.bench then Bench.tick(self,dt) else self.guide.age=self.guide.age+dt end
         self.toastTime=self.toastTime-dt
@@ -910,10 +930,6 @@ function App:tick(dt,real)
         d.held=d.held+.05
         if not d.wash and (not self.brush or self.brush.depth<63) then self:stamp(d.lx,d.ly,min(63,25+d.held*220)) end
     end
-    if d and d.rub and self.clock-d.savedAt>2.5 then
-        self:saveRub()
-        d.savedAt=self.clock
-    end
     if not self.down then
         if self.spin and abs(self.velocity)>.15 then
             self.spin=(Quaternion(0,self.velocity*dt,0)*self.spin):Normalized()
@@ -929,7 +945,7 @@ function App:tick(dt,real)
         elseif v.kind=="sweep" and v.t>=1 then
             self:resetView()
             assert(G.finishClean(self.s))
-            if not self.store:commit() then self:message(self.store.status) end
+            if not self.store:commit("rub") then self:message(self.store.status) end
             local w=self.s.current
             local tier=outcomeTier(w)
             self.fx={t=0,kind=tier}

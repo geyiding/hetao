@@ -5,6 +5,7 @@
     "stall": [
       "Textures/Market.png",
       "Textures/ShellRelief.png",
+      "Textures/GuideRelief.png",
       "Textures/*.jpg",
       "Fonts/MarketBrush.ttf",
       "Fonts/MarketSerif.ttf",

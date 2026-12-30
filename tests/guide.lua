@@ -1,71 +1,80 @@
 local Book=require("Walnut/Guide")
+local Shape=require("Walnut/Shape")
+local Data=require("Walnut/Data")
 local G=require("Walnut/GameState")
 local s=G.new(81234,true)
-local seed=s.seed
-local a={s=s,page="market"}
-assert(Book.open(a).index==1 and not Book.open(a).mine)
-local prev=math.huge
-for i,b in ipairs(Book.bands) do
-    local w=Book.sample(i)
-    assert(w.value<prev and Book.tier(w)==i)
-    assert(Book.tier({value=b.min})==i)
-    if i<#Book.bands then assert(Book.tier({value=b.min-1})==i+1) end
-    prev=w.value
-    print("guide",i,w.type,w.ribs,w.grade,w.value)
-end
-assert(s.seed==seed and s.cash==1000 and s.opened==0)
-assert(G.buy(s,1) and G.strip(s) and G.finishClean(s))
-local g=Book.open(a)
-assert(g.compare and g.mine==s.current and g.index==Book.tier(s.current))
-local net=s.current.value
-assert(G.dispose(s,false) and Book.open(a).mine.value==net)
-assert(G.valid(s))
-print("PASS: ten tier boundaries, deterministic samples, result and last sold single")
-
-local Shape=require("Walnut/Shape")
-local function act(k,i) Book.action(g,k,i) end
-local sample=Book.sample(1)
-local snapshot=cjson.encode(sample)
 local before=cjson.encode(s)
-g=Book.open(a)
-act("tier",1)
-act("mix")
-local m=g.mix
-assert(m.w~=sample and m.value==sample.value and m.delta==0)
-for i=1,10 do
-    act("category",i)
-    if i~=8 then
-        for j,opt in ipairs(Book.options(m.w,i)) do
-            local prior=Book.pose(g).fruit
-            act("option",j)
-            assert(m.tags[i]==opt and m.w~=prior and m.face==opt.face)
-            assert(Shape.price(m.tags)==m.value and m.tier==Book.tier(m.w))
+local app={s=s,page="market"}
+local g=Book.open(app)
+local function act(k,i) Book.action(g,k,i) return g.mix end
+local function verify(m)
+    assert(m.w.type==m.variety and m.w.value==m.value and m.w.ripe==0)
+    assert(m.value==Shape.price(m.tags) and m.delta==m.value-m.original)
+    for d=1,10 do
+        local code=m.picks[d]
+        assert(Book.optionAllowed(m.variety,d,code))
+        if d==8 then assert(math.abs(m.w.edge-code/10)<.01)
+        else
+            assert(m.tags[d]==Book.options(m.w,d)[code],m.variety.." / "..d)
+            assert(#Book.label(m,d,code)>0)
         end
     end
+    assert(Book.pose(g).fruit==m.w)
 end
-act("category",8)
-for _,dir in ipairs({1,4}) do
-    for j=1,28 do act("option",dir) end
-    assert(m.w.edge==(dir==1 and 28 or 52))
-    for i=1,10 do if i~=8 then assert(m.tags[i]==Book.options(m.w,i)[m.picks[i]]) end end
+assert(#Book.profiles==12 and #Data.varieties==12)
+local seen,rejected,checks=0,0,0
+for id,p in ipairs(Book.profiles) do
+    act("category",0)
+    local m=act("pickVariety",id)
+    assert(m.variety==id and m.delta==0 and m.picks[8]==p.size[2])
+    verify(m)
+    for d=1,10 do
+        act("category",d)
+        if d==8 then
+            for _,step in ipairs({1,4}) do
+                for _=1,30 do act("option",step) verify(m) end
+                assert(m.picks[8]==p.size[step==1 and 1 or 3])
+            end
+            for _=p.size[1],p.size[3] do
+                act("option",2) verify(m) checks=checks+1
+            end
+        else
+            for k in ipairs(Book.options(m.w,d)) do
+                local original=m.w
+                act("option",k)
+                if Book.optionAllowed(id,d,k) then
+                    assert(m.w~=original and m.picks[d]==k)
+                    seen=seen+1
+                else assert(m.w==original) rejected=rejected+1 end
+                verify(m)
+            end
+        end
+    end
+    m=act("resetMix")
+    assert(m.variety==id and m.delta==0)
+    act("info")
+    for _,k in ipairs({4,6,7,3,10}) do act("study",k) assert(m.detail==k) verify(m) end
+    act("info") assert(m.detail==0)
+    act("kindNext") assert(g.mix.variety==id%12+1)
+    act("kindPrev") assert(g.mix.variety==id)
+    local source=Data.fruit({seed=7199,opened=9,perks={}},id,1,true)
+    source.edge=55 source.ripe=2 source.ribs=4 source.shortRib=false
+    local frozen=cjson.encode(source)
+    local other=Book.open({s={stage="result",current=source}})
+    assert(other.mix.adapted and other.mix.w~=source and other.mix.w.edge==p.size[3]/10)
+    Book.action(other,"kindNext")
+    Book.action(other,"switchBase")
+    assert(other.mix.variety==id and other.mix.fromItem and cjson.encode(source)==frozen)
 end
-act("option",2) assert(m.w.edge==51.9)
-act("kindNext") assert(m.variety==sample.type%6+1)
-act("category",7)
-for i=1,3 do act("option",i) assert(Book.pose(g).tilt==58) end
-act("look",2) m.spin={}
-local rotation=m.spin
-act("option",1) assert(m.spin==rotation and Book.pose(g).yaw==90 and Book.pose(g).tilt==0)
-act("category",10) assert(not m.spin and Book.pose(g).tilt==-90)
-act("option",1)
-local thin=m.tags[10].k
-act("kindNext") act("kindNext")
-assert(m.w.type==3 and m.tags[10].k==1 and thin<1 and m.picks[10]==1)
-act("category",3)
-local yaw=Book.pose(g).yaw
-for i=1,4 do act("option",i) assert(Book.pose(g).yaw==yaw) end
-act("resetMix") assert(g.mix.value==sample.value and g.mix.delta==0)
-act("switchBase") assert(g.mix.source==g.mine)
-act("backMix") assert(not g.mix and g.index==1)
-assert(cjson.encode(sample)==snapshot and cjson.encode(s)==before)
-print("PASS: all custom options, sizes, camera, valuation, reset and source isolation")
+local m=act("pickVariety",2)
+assert(m.picks[4]==3 and m.picks[6]==3)
+act("category",7) act("look",2) m.spin={}
+local q=m.spin
+act("option",2)
+assert(m.spin==q and Book.pose(g).yaw==90)
+assert(not Book.optionAllowed(2,4,1) and not Book.optionAllowed(7,6,3))
+assert(not Book.optionAllowed(11,1,6) and Book.optionAllowed(12,1,6))
+assert(Book.profiles[7].height>1.15 and Book.profiles[7].depth>1)
+assert(Book.profiles[3].height>Book.profiles[10].height)
+assert(cjson.encode(app.s)==before)
+print("PASS: 12 cultivars,",seen,"allowed,",rejected,"rejected,",checks,"size steps, views, reset, source isolation")

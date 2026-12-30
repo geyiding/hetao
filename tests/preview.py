@@ -1,5 +1,5 @@
 """Run isolated, silent local UrhoX QA. No Maker remote, account or cloud game writes."""
-import argparse, functools, http.server, json, os, pathlib, shutil, subprocess, sys, threading
+import argparse, uuid, functools, http.server, json, os, pathlib, shutil, subprocess, sys, threading
 from pathlib import Path
 p = argparse.ArgumentParser()
 p.add_argument("mode", nargs="?", default="market")
@@ -18,6 +18,10 @@ os.environ.update(PYTHONUTF8="1",TEMP=str(root/".tmp"),TMP=str(root/".tmp"))
 if a.prepare:
     for n in (".project","assets","scripts"):
         shutil.copytree(root/n, folder/n, dirs_exist_ok=True)
+    # Every staged boot has its own filename prefix, even if the runtime cache is reused.
+    store=folder/"scripts"/"Walnut"/"Store.lua"
+    source=store.read_text("utf-8").replace('"walnut_run_v2_"','qaPrefix')
+    store.write_text('local qaPrefix=assert(table.concat(GetArguments()," "):match("%-qaid=(%w+)")).."_"\n'+source,"utf-8")
     flow=root/"tests"/"scene.lua"
     if flow.exists():
         with (folder/"scripts"/"main.lua").open("a",encoding="utf-8") as fp:
@@ -39,7 +43,7 @@ out=root/".qa-artifacts"/(a.mode+"-"+a.size)
 out.mkdir(parents=True,exist_ok=True)
 cache=root/".tmp"/("runtime-360x667" if a.size=="360x667" else "runtime-390x844")
 cache.mkdir(exist_ok=True)
-cmd=[sys.executable,str(a.silent),"--wrapper-cwd",str(folder),"--wrapper-timeout","115","--exec",str(a.runtime),f"-game_url=http://127.0.0.1:{host.server_port}/",f"-game_path={cache}","-skip_login","-walnut-offline","-p=Res","-log=info","-w","-width="+w,"-height="+h,"-nosound","-validate",f"-validate-frames={a.frames+12}","-validate-timeout=90",f"-validate-output={out/'validate.json'}",f"-screenshot={out/'screen.png'}",f"-screenshot-frame={a.frames}","-walnut="+a.mode]
+cmd=[sys.executable,str(a.silent),"--wrapper-cwd",str(folder),"--wrapper-timeout","115","--exec",str(a.runtime),f"-game_url=http://127.0.0.1:{host.server_port}/",f"-game_path={cache}","-skip_login","-walnut-offline","-p=Res","-log=info","-w","-width="+w,"-height="+h,"-nosound","-validate",f"-validate-frames={a.frames+12}","-validate-timeout=90",f"-validate-output={out/'validate.json'}",f"-screenshot={out/'screen.png'}",f"-screenshot-frame={a.frames}","-walnut="+a.mode,"-qaid=qa"+uuid.uuid4().hex[:12]]
 with (out/"runtime.log").open("w",encoding="utf-8") as log:
     rc=subprocess.run(cmd,stdout=log,stderr=subprocess.STDOUT).returncode
 host.shutdown()
@@ -51,8 +55,12 @@ if rep.exists():
 log=(out/"runtime.log").read_text(encoding="utf-8",errors="replace")
 if a.mode=="carePairVerify5":
     assert "[CarePairTest] PASSED" in log, "pair interaction did not finish"
+if a.mode in ("stallTouch","stallOffer"):
+    assert "[StallTest] PASSED" in log, "stall interaction did not finish"
+if a.mode=="stallTouch":
+    assert "[StallTest] RECOVERED" in log, "pending edits did not survive switching"
 if a.mode=="mixTouch":
-    assert "[MixTest] PASSED 17 stages" in log, "guide interaction did not finish"
+    assert "[MixTest] PASSED 63 stages" in log, "guide interaction did not finish"
 if a.mode=="play":
     assert "[WalnutTest] PASSED" in log, "flow did not finish"
     print("Interaction sequence complete")

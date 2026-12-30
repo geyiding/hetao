@@ -2,28 +2,25 @@ local Data=require("Walnut/Data")
 local Shape=require("Walnut/Shape")
 local Game=require("Walnut/GameState")
 local Guide=require("Walnut/Guide")
-local keys,counts={},{}
+local keys,counts={},0
 local function check(w)
     local tags,price=Shape.read(w)
-    assert(#tags==10 and price==w.value)
+    assert(#tags==15 and price==w.value)
     local names={}
     for i,trait in ipairs(tags) do names[i]=trait.name end
-    local key=table.concat(names,"|")
+    local key=w.type.."|"..tags.repair.."|"..table.concat(names,"|")
     assert(not keys[key] or keys[key]==w.value,"same tags, different prices")
     keys[key]=w.value
     local clone={}
     for k,v in pairs(w) do clone[k]=v end
-    clone.type=clone.type%6+1
+    -- Keep the cultivar and shapeSeed: changing cultivar also changes
+    -- which tips and bases the market generates from that seed.
     clone.seed=clone.seed+19
     clone.tone=.25 clone.grade="irrelevant" clone.cost=1 clone.bid=17
     Shape.set(clone)
-    local updated=Shape.traits(clone)
     assert(Shape.edgeCode(clone)==Shape.edgeCode(w))
-    for i=1,9 do assert(updated[i].k==tags[i].k) end
-    updated[10]=tags[10]
-    assert(Shape.price(updated)==w.value)
-    local band=Guide.tier(w)
-    counts[band]=(counts[band] or 0)+1
+    assert(clone.value==w.value)
+    counts=counts+1
 end
 for i=1,2000 do
     local s=Game.new(i*4781)
@@ -35,19 +32,26 @@ for i=1,2000 do
     s.bag={batch[2]}
     for _,w in ipairs(batch) do check(w) end
     for _,w in ipairs(Data.shop(s)) do check(w) end
-    check(Game.cardPair(batch[1]).b)
+    local pair=Game.cardPair(batch[1])
+    if pair then check(pair.b) else assert(batch[1].value==0) end
 end
-for i=1,10 do check(Guide.sample(i)) end
-local top=Guide.sample(1)
-local f={}
-for k,v in pairs(top) do f[k]=v end
+local g=Guide.open({s={stage="market"}})
+for id=1,#Data.varieties do
+    Guide.action(g,"pickVariety",id)
+    check(g.mix.w)
+end
+-- Keep a fixed out-of-sample fruit to test continuation and flaw ratios.
+local f={type=6,shapeSeed=81159,seed=81159,ribs=4,pattern=4,edge=48.2,
+    height=49.1,belly=48,defect=0,previewCodes={6,3,1,3},previewThickness=2}
+local base=math.floor(90*5500/1500*1.31^5.2+.5)
+local function expected(grain,flaw)
+    return math.floor(base*32*1.65*grain*1.51*1.31*flaw+.5)
+end
+assert(Shape.set(f).value==expected(1.75,1))
 f.pattern=1
-Shape.set(f)
-assert(f.ribs==4 and f.value==68388 and top.value==113980)
-print("Same 48.2mm four-rib shape, coarse vs flowing grain",top.value,f.value)
-f.defect=2 Shape.set(f)
-assert(f.value==6839)
-print("Flowing grain after crack",f.value)
+assert(Shape.set(f).value==expected(1.05,1))
+f.defect=2
+assert(Shape.set(f).value==expected(1.05,.10))
 local n=0
 for _ in pairs(keys) do n=n+1 end
-print("PASS: 14010 draws, "..n.." distinct label combinations, no appraisal mismatch")
+print("PASS: "..counts.." draws, "..n.." distinct label combinations, no appraisal mismatch")

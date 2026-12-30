@@ -75,9 +75,10 @@ assert(G.shuffle(s) and not G.shuffle(s) and s.cash==975)
 local w=s.stock[1]
 local b={}
 for k,v in pairs(w) do b[k]=v end
-w.defect,b.defect=0,0
+w.defect,b.defect,w.ripe,b.ripe=0,0,0,0
+require("Walnut/Shape").set(w) require("Walnut/Shape").set(b)
 s.bag={w,b}
-assert(G.combine(s,1,2,false) and #s.bag==1 and s.bag[1].grade=="六面精配")
+assert(G.combine(s,1,2,false) and #s.bag==1 and s.bag[1].grade=="双生绝配" and s.bag[1].matchPct==100)
 assert(not G.combine(s,1,1,false) and G.sell(s,1))
 s.cash=0
 assert(not G.buy(s,1) and not G.order(s,1))
@@ -86,7 +87,7 @@ local specimen
 for seed=17760,23760 do
     local candidate=G.new(seed)
     local x=candidate.stock[2]
-    if x.shortRib and x.value<x.cost then specimen=candidate break end
+    if x.shortRib and x.defect==0 and x.ripe==0 and x.cost<=candidate.cash and x.value<x.cost then specimen=candidate break end
 end
 assert(specimen and G.buy(specimen,2) and G.cut(specimen))
 local old=specimen.current

@@ -201,9 +201,34 @@ function walnut(pattern,seed,ribs,grain,pile,shortRib=false,uneven=false){
                +.019*growth+.015*curl+.011*fine+.006*ripple
     crest=mix(crest,.055+.113*bell(sd/.11)+.023*rail-.031*join,crown)
     const blend=smooth((r-.23)/.4)*(1-smooth((y-.58)/.25))
-    const surface=mix(relief,carving,blend*[0,.78,.81,.88,.80][pattern])
+    let surface=mix(relief,carving,blend*[0,.78,.81,.88,.80][pattern])
+    // Additional study surfaces. Use the same mesh coordinates as the base
+    // walnut so the relief and its normals stay registered during rotation.
+    if(pattern>4){
+      const long=a*12+1.18*growth+.46*curl+.21*ripple
+      if(pattern===5){ // Tapering, staggered willow leaves.
+        const leaf=sin(long+1.26*sin(3*t+seed))+.70*sin(8*t+.4*long+growth)
+        carving=.083-.105*bell(leaf/.41)+.025*broad-.024*stria+wood
+      }else if(pattern===6){ // Small touching knots with broken, uneven channels.
+        const star=.64*n(12,7)+.47*n(15,32)+.32*knots+.22*ripple
+        carving=.016+.082*smooth(.54+1.5*star)+.016*growth-.031*stria+wood
+      }else if(pattern===7){ // Short chevrons recur either side of each long stem.
+        const axis=6*a+.56*growth+.19*curl
+        const ear=sin(t*16-2.3*abs(sin(axis))+.72*growth+.47*knots+.23*ripple)
+        carving=.088+.018*broad-.082*bell(ear/.49)*smooth(abs(sin(axis))*3)
+          -.090*bell(cos(axis)/.30)+.017*lamina+wood
+      }else if(pattern===8){ // Short branching coral tips.
+        const twig=sin(long+.65*knots)+.87*sin(11*t+2.7*growth+.84*curl)+.29*fine
+        carving=.027+.083*bell(twig/.56)-.036*pocket+.024*lamina-.022*stria+wood
+      }else{ // Iron walnuts have subdued relief on a thick wall.
+        const pit=pattern===9?n(10,17)+.45*knots:sin(1.7*runner)+.59*sin(crosscut)
+        carving=.045+.016*broad+.54*wood-(pattern===9?.028*bell((pit+.55)/.35):.032*bell(pit/.40))
+      }
+      surface=mix(relief,carving,blend*(pattern>=9?.97:.84))
+    }
     const body=mix(.034+.048*fold,surface,pole)
-    const d=mix(crest,body,side)+.012*wav-moat*(.042+.040*trench+.019*knots)
+    const railStrength=pattern>=9?.58*smooth((y+.74)/.72):1
+    const d=mix(crest,body,pattern>=9?1-(1-side)*railStrength:side)+.012*wav-moat*(.042+.040*trench+.019*knots)*railStrength
     const taper=1-.069*y-.034*sq(y)+.052*bell((y-.55)*3.65)
     // All folds displace the underlying shoulder along the same radial ray.
     // At steep shoulders, using a separate vertical offset would turn some
@@ -230,35 +255,41 @@ const types=[[4,2,10,.91],[22,2,8,.84],[17,2,8.7,1.02],[61,2,10.5,.96],[33,2,12.
 // One linear data lookup per vertex. Four reliefs share the same topology,
 // seams and tip. R = seam distance in the base column, radial offset in
 // the other three. GB = octahedral normal, A = cavity light.
-const W=240,H=149,width=W*4,height=H*types.length
+const study=process.argv.includes('--guide')
+const studyTiles=[[3,5],[1,6],[4,7],[2,8],...[9,10].flatMap(pattern=>[6,7,8,9,10,11].map(mesh=>[mesh,pattern])),
+  ...[6,7].flatMap(pattern=>[7,9,10].map(mesh=>[mesh,pattern]))]
+const W=240,H=149,width=W*4,height=H*(study?Math.ceil(studyTiles.length/4):types.length)
 const pixels=Buffer.alloc((width*4+1)*height)
 for(const [i,params] of types.entries()){
   let base
-  for(let k=0;k<4;k++){
-    const m=new Mesh(), shape=walnut(k+1,...params)
+  const tiles=study?[[i+1,1,-1],...studyTiles.map(([mesh,pattern],slot)=>[mesh,pattern,slot]).filter(t=>t[0]===i+1)]
+    :[1,2,3,4].map(p=>[i+1,p,i*4+p-1])
+  for(const [,pattern,slot] of tiles){
+    const m=new Mesh(), shape=walnut(pattern,...params)
     m.grid(W,H-1,shape,true,true)
     base??=m
+    if(slot<0) continue
     for(let j=0;j<H;j++)for(let x=0;x<=W;x++){
       const at=8*((W+1)*j+x),col=j===0||j===H-1?0:x%W
       const radius=b=>hypot(b[at],b[at+1],b[at+2])
       const delta=radius(m.data)-radius(base.data)
-      const ptr=(i*H+j)*(width*4+1)+1+4*(k*W+col)
+      const ptr=(floor(slot/4)*H+j)*(width*4+1)+1+4*((slot%4)*W+col)
       let [a,b,c]=m.data.slice(at+3,at+6)
       const sum=abs(a)+abs(b)+abs(c)
       a/=sum;b/=sum
       if(c<0) [a,b]=[(1-abs(b))*(a<0?-1:1),(1-abs(a))*(b<0?-1:1)]
-      pixels[ptr]=k===0?Math.round(m.data[at+7]*255):Math.round(128+max(-127,min(127,delta*480)))
+      pixels[ptr]=pattern===1?Math.round(m.data[at+7]*255):Math.round(128+max(-127,min(127,delta*480)))
       pixels[ptr+1]=Math.round((a+1)*127.5)
       pixels[ptr+2]=Math.round((b+1)*127.5)
       pixels[ptr+3]=Math.round(m.data[at+6]*255)
-      if(k===0){
+      if(pattern===1){
         const sign=shape(col/W,j/(H-1))[5]||0
         base.data[at+6]=(col+sign*W)/(2*W)
         base.data[at+7]=j/(H-1)
       }
     }
   }
-  base.save('Pit'+(i+1))
+  if(!study) base.save('Pit'+(i+1))
 }
 function chunk(name,bytes){
   const block=Buffer.alloc(12+bytes.length)
@@ -268,9 +299,9 @@ function chunk(name,bytes){
 }
 const header=Buffer.alloc(13)
 header.writeUInt32BE(width);header.writeUInt32BE(height,4);header[8]=8;header[9]=6
-fs.writeFileSync(dir+'../Textures/ShellRelief.png',Buffer.concat([
+fs.writeFileSync(dir+'../Textures/'+(study?'GuideRelief':'ShellRelief')+'.png',Buffer.concat([
   Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',header),chunk('IDAT',deflateSync(pixels)),chunk('IEND',Buffer.alloc(0))]))
-if(process.argv.includes('--shells')) process.exit(0)
+if(study||process.argv.includes('--shells')) process.exit(0)
 function husk(a,v,k=1,mode=0){
   let t=(v-.5)*PI,y=sin(t),r=cos(t),x=sin(a)*r,z=-cos(a)*r
   let n=noise(x*3+12,y*3,z*3),m=noise(x*6,y*6+8,z*6)

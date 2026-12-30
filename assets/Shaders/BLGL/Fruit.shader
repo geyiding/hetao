@@ -9,11 +9,13 @@ uniform vec4 u_touch = vec4(0.);
 uniform vec4 u_pulp = vec4(0.);
 uniform vec4 u_ripe = vec4(0.); // husk: bruise, pinhole, youngTint, 0 | shell: 0, 0, 0, ripe(0=mature,1=unripe,2=hollow)
 uniform vec4 u_shape = vec4(1.,3.,2.,2.);
+uniform vec4 u_study = vec4(0.);
 uniform vec4 u_min = vec4(-1.2);
 uniform vec4 u_max = vec4(1.2);
 varying float v_pulp;
 uniform sampler2D rub_depth : filter_linear, repeat_disable;
 uniform sampler2D shell_relief : filter_nearest, repeat_disable;
+uniform sampler2D study_relief : filter_nearest, repeat_disable;
 varying vec3 v_surface; // husk wear, shell cavity light and distance to seam
 
 varying vec3 v_pos;
@@ -36,10 +38,14 @@ void vertex(){
         // reliefs. The high bit selects the side of the nearest suture.
         float hand=UV.x<.5?1.:-1.;
         vec2 cell=floor(vec2(fract(UV.x*2.)*240.,UV.y*148.)+.5);
-        cell.y+=149.*u_min.w;
-        vec2 coord=(cell+.5)/vec2(960.,1639.);
+        vec2 coord=(cell+vec2(.5,149.*u_min.w+.5))/vec2(960.,1639.);
         vec4 mainFold=textureLod(shell_relief,coord,0.);
         vec4 carved=textureLod(shell_relief,coord+vec2(.25*(u_finish.w-1.),0.),0.);
+        if(u_study.y>.5){
+            float tile=u_study.y-1.;
+            vec2 start=vec2(mod(tile,4.)*240.,floor(tile/4.)*149.);
+            carved=textureLod(study_relief,(cell+start+.5)/vec2(960.,894.),0.);
+        }
         float seam=mainFold.r;
         v_surface.z=seam;
         vec2 oct=carved.gb*2.-1.;
@@ -50,7 +56,7 @@ void vertex(){
         // Change the width of the existing paired rails, keeping their centre
         // line fixed. Do not turn a short third rail into a complete one.
         vec3 anchor=VERTEX;
-        if(u_finish.w>1.5) VERTEX+=normalize(anchor)*((carved.r*255.-128.)/480.);
+        if(u_finish.w>1.5 || u_study.y>.5) VERTEX+=normalize(anchor)*((carved.r*255.-128.)/480.);
         float span=length(anchor.xz);
         float width=u_max.w;
         if(width>1.) width=-.38*anchor.z/max(span,.01);
@@ -95,6 +101,37 @@ void vertex(){
         vec3 margin=min(v_pos-u_min.xyz,u_max.xyz-v_pos);
         VERTEX=mix(v_pos,VERTEX,smoothstep(vec3(.001),vec3(.17),margin));
         VERTEX=clamp(VERTEX,u_min.xyz,u_max.xyz);
+        // Only the book uses these silhouette cues. A raised lip surrounds a
+        // low crown, the two hats have different ear and shoulder profiles.
+        float kind=u_study.x;
+        if(kind>.5){
+            float shoulderBand=exp(-pow(abs(h-.63)*4.,2.));
+            float ear=exp(-pow(abs(h+.57)*4.,2.))*(1.-smoothstep(.16,.56,seam));
+            float crown=exp(-radius*radius*12.)*shoulder;
+            if(u_shape.z>2.5) VERTEX.y-=crown*.155;
+            if(kind==1. || kind==5. || kind==6.){
+                VERTEX.y-=.037*crown*exp(-v_pos.z*v_pos.z*290.);
+            }
+            if(kind==2. || kind==11.) VERTEX.xz*=1.+.044*shoulderBand;
+            if(kind==3.) VERTEX.xz*=1.-.115*shoulder+.034*ear;
+            if(kind==4. || kind==6.) VERTEX.xz*=1.+.065*shoulderBand;
+            if(kind==5.) VERTEX.xz*=1.-.046*shoulder;
+            if(kind==7.){
+                VERTEX.xz*=1.-.245*shoulder+.045*foot;
+                VERTEX.y+=.082*crown;
+            }
+            if(kind==10.){
+                VERTEX.xz*=1.+.105*ear+.05*shoulderBand;
+                VERTEX.y-=.093*ear;
+            }
+            if(u_shape.w==2.) VERTEX.y+=.090*foot*exp(-radius*radius*10.);
+            if((kind==4. || kind==2.) && h<-.5){
+                float rays=sin(18.*atan(v_pos.x,v_pos.z)+.62*sin(15.*radius));
+                float ring=foot*smoothstep(.13,.29,radius)*(1.-smoothstep(.62,.91,radius));
+                VERTEX.y+=.021*rays*ring;
+                v_surface.y+=.14*rays*ring;
+            }
+        }
         if(u_pulp.w>0.){
             vec3 dir=normalize(VERTEX*u_pulp.xyz);
             vec2 uv=vec2(fract(atan(dir.x,-dir.z)*.159154943+1.),asin(clamp(dir.y,-1.,1.))*.318309886+.5);
@@ -194,6 +231,8 @@ void fragment(){
         float a=v_surface.y;
         // Recessed attachment scar at the foot, between the converging rails.
         float navel=length((v_pos.xz-vec2(.012,0.))*vec2(1.45,.82))+.014*(mid-.5);
+        if(u_study.x==5.) navel=.72*abs(v_pos.x-.012)+.54*abs(v_pos.z);
+        if(u_study.x==9.) navel=length(v_pos.xz*vec2(1.98,.59));
         float socket=1.-smoothstep(.035,.115,navel);
         if(v_pos.y<-.45) a*=1.-socket*(u_shape.w==2.?.84:.52);
         // The seam mask follows the nearest suture, including three/four ribs and the
@@ -267,7 +306,11 @@ void fragment(){
         c*=mix(vec3(1.08,1.14,1.11),vec3(.83,.70,.61),u_fruit.y);
         float fibers=field(p*vec3(62.,21.,57.)+mid*1.9);
         float pinholes=smoothstep(.67,.84,fibers+.12*grain);
-        c*=1.-(.21-.095*glazed)*pinholes;
+        c*=1.-(.21-.095*glazed-.058*u_study.z)*pinholes;
+        // Fine skin smooths the pores, while oil deepens the colour and
+        // broadens warm highlights. Neither changes the recorded patina.
+        float rawShell=(1.-glazed*.78)*(1.-wet*.55);
+        c*=vec3(1.)+rawShell*(u_study.w*vec3(.035,-.057,-.13)+u_study.z*vec3(.036,.015,-.018));
         c*=.9+.16*mid+.09*(fibers-.5);
         occlusion=.31+.69*smoothstep(.02,.76,a);
         N=normalize(mix(n,bodyNormal,.089+glazed*.109)+(.060-.042*glazed)*(vec3(grain,fibers,mid)-.5)
@@ -278,6 +321,7 @@ void fragment(){
         fres=1.-clamp(dot(N,V),0.,1.);
         float trans=clamp(u_ripe.y,.45,1.);
         float sheen=.125+.51*wet+(.44+.48*trans)*glazed;
+        sheen+=rawShell*(.16*max(u_study.z,0.)+.15*max(u_study.w,0.)+.055*min(0.,u_study.z+u_study.w));
         float shine=(.34+.66*large)*(.21+.79*crest);
         // Elongated window reflection and a softer, warm edge from the other side.
         vec3 K=normalize(vec3(-.38+.14*u_care.w,.42,-.84));

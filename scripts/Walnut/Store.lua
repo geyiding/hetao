@@ -1,5 +1,5 @@
 -- The old seven-day simulator has its own save. Never import its money into a ranked run.
--- Two checked snapshots for each local profile, independent of the TapTap high score.
+-- Checked local generations, independent of the TapTap high score.
 local G=require("Walnut/GameState")
 local M={}
 local offline=false
@@ -44,42 +44,196 @@ local function migrateLegacyPerk(d)
         end
     end
 end
-local function unpackSave(self,raw)
+-- Each index is a complete generation. The third name is a spare for
+-- interrupted writes; never reuse a slot that could not be interpreted.
+local PAGE=48
+local lists={"bag","sealed"}
+local function readText(name)
+    if not fileSystem:FileExists(name) and not fileSystem:FileExists(name) then return nil end
+    local f=assert(File(name,FILE_READ))
+    assert(f:IsOpen())
+    local ok,text=pcall(f.ReadString,f)
+    f:Close()
+    assert(ok and type(text)=="string" and #text>0,"unreadable file")
+    return text
+end
+local function put(name,text)
+    local f=assert(File(name,FILE_WRITE))
+    assert(f:IsOpen())
+    local ok=pcall(f.WriteString,f,text)
+    f:Close()
+    assert(ok and readText(name)==text,"readback mismatch")
+end
+local function partName(self,key,i,slot)
+    assert(slot==1 or slot==2 or slot==3 or slot==4)
+    return path(self,key.."_"..i.."_"..math.floor(slot))
+end
+local function hydrate(self,d,cache)
+    local pages=assert(d.inventory)
+    for _,key in ipairs(lists) do
+        local list={}
+        for i,ref in ipairs(pages[key]) do
+            local name=partName(self,key,i,ref.slot)
+            local buf=cache[name]
+            if not buf then
+                local function validCopy(file)
+                    local ok,bytes=pcall(readText,file)
+                    if ok and bytes and check(bytes..name)==ref.sum then return bytes end
+                end
+                local primary=validCopy(name)
+                local mirror=validCopy(name..".bak")
+                if not primary or not mirror then self.degraded[name]=true end
+                buf=assert(primary or mirror,"inventory unavailable")
+                cache[name]=buf
+            end
+            assert(ref.sum==self.sums[name] or self.sums[name]==nil)
+            self.sums[name]=ref.sum
+            local items=self.decoded[name] or cjson.decode(buf)
+            self.decoded[name]=items
+            assert(#items==ref.count and #items>0 and #items<=PAGE)
+            for _,w in ipairs(items) do list[#list+1]=w end
+        end
+        assert(#list==pages[key.."Count"])
+        d.business[key]=list
+    end
+    d.inventory=nil
+    return pages
+end
+local function unpackSave(self,raw,cache)
     local x=cjson.decode(raw)
-    assert((x.v==2 or x.v==3) and x.uid==self.uid and x.rev>0 and x.rev%1==0)
+    assert((x.v==2 or x.v==3 or x.v==4) and x.uid==self.uid and x.rev>0 and x.rev%1==0)
     assert(check(x.payload..x.uid..tostring(math.floor(x.rev)))==x.check)
     local d=cjson.decode(x.payload)
+    local pages=x.v==4 and hydrate(self,d,cache) or nil
     migrateLegacyPerk(d)
     assert(G.valid(d.run) and type(d.best)=="number" and d.best>=0 and d.best<=2147483647 and d.best==math.floor(d.best))
     assert(type(d.prefs)=="table" and type(d.games)=="number" and type(d.history)=="table")
-    if x.v==3 then assert(M.valid(d)) end
-    return {data=d,rev=x.rev,sum=x.check}
-end
-local function readSlot(self,n)
-    local name=path(self,n)
-    if not fileSystem:FileExists(name) then return nil end
-    local f=assert(File(name,FILE_READ))
-    assert(f:IsOpen())
-    local text=f:ReadString()
-    f:Close()
-    return unpackSave(self,text)
+    if x.v>=3 then assert(M.valid(d)) end
+    return {data=d,rev=x.rev,sum=x.check,pages=pages}
 end
 local function latest(self)
-    local a,x=pcall(readSlot,self,1)
-    local b,y=pcall(readSlot,self,2)
-    if not a then x=nil end
-    if not b then y=nil end
-    if x and y and x.rev==y.rev and x.sum~=y.sum then return nil,true end
-    if x and (not y or x.rev>y.rev) then return x,not b end
-    return y,not a or not b
+    local winner,broken,unknown
+    for n=1,3 do
+        local name=path(self,n)
+        local ok,raw=pcall(readText,name)
+        if not ok then
+            unknown=true
+        elseif raw then
+            self.headers[n]=raw
+            local valid,x=pcall(unpackSave,self,raw,self.cache)
+            if not valid then
+                broken=true
+                -- A malformed, repeatably truncated packet is kept in place.
+                -- A readable header with inaccessible pages, foreign owner or
+                -- unsupported version must never be replaced by a fallback.
+                local again,second=pcall(readText,name)
+                local parsed=pcall(cjson.decode,raw)
+                if not again or second~=raw or parsed then unknown=true end
+            else
+                self.roots[n]={rev=x.rev,pages=x.pages}
+                if winner and winner.rev==x.rev and winner.sum~=x.sum then unknown=true end
+                if not winner or x.rev>winner.rev then winner=x self.active=n end
+            end
+        end
+    end
+    return winner,broken or unknown,unknown
+end
+local function shallow(t)
+    local out={}
+    for k,v in pairs(t) do out[k]=v end
+    return out
+end
+local function targetSlot(self)
+    local oldest
+    for _,n in ipairs({2,1,3}) do
+        if n~=self.active then
+            if not self.headers[n] then return n end
+            local slot=self.roots[n]
+            if slot and (not oldest or slot.rev<self.roots[oldest].rev) then oldest=n end
+        end
+    end
+    return oldest
+end
+local function checkBaseline(self)
+    for n=1,3 do
+        if readText(path(self,n))~=self.headers[n] then
+            self.locked=true
+            error("revision changed")
+        end
+    end
+end
+local function prepare(self,scope,index)
+    local data=shallow(self.data)
+    local b=shallow(data.business)
+    data.business=b
+    local pages={}
+    data.inventory=pages
+    local previous=self.roots[self.active]
+    previous=previous and previous.pages
+    for _,key in ipairs(lists) do
+        local list=b[key]
+        local refs={}
+        pages[key],pages[key.."Count"]=refs,#list
+        b[key]=nil
+        for i=1,math.ceil(#list/PAGE) do
+            local prior=previous and previous[key][i]
+            local name=prior and partName(self,key,i,prior.slot)
+            local first=(i-1)*PAGE+1
+            local last=math.min(#list,i*PAGE)
+            -- Only dedicated progress callers may reuse an unchanged page
+            -- without encoding it. Transactions always inspect the live data.
+            local reuse=prior and previous[key.."Count"]==#list and
+                (scope=="rub" or scope=="care" and index and (key=="sealed" or index<first or index>last))
+            local bytes
+            if not reuse then
+                local chunk={}
+                for j=first,last do chunk[#chunk+1]=list[j] end
+                bytes=cjson.encode(chunk)
+                reuse=prior and self.cache[name]==bytes
+            end
+            if reuse and self.degraded[name] then
+                bytes=self.cache[name]
+                reuse=false
+            end
+            if reuse then
+                -- Unmodified pages are immutable and already verified. Both
+                -- independent copies must still exist. The index is checked
+                -- byte for byte before and after preparing a new generation.
+                assert(self.cache[name] and fileSystem:FileExists(name) and fileSystem:FileExists(name..".bak"))
+                if not scope and readText(name)~=self.cache[name] and readText(name..".bak")~=self.cache[name] then
+                    self.locked=true
+                    error("inventory changed")
+                end
+                refs[i]=prior
+            else
+                -- Neither a failed write nor a subsequent retry may touch a
+                -- page referenced by any still-readable generation.
+                local used={}
+                for _,root in pairs(self.roots) do
+                    local ref=root.pages and root.pages[key][i]
+                    if ref then used[ref.slot]=true end
+                end
+                local slot=1
+                while used[slot] do slot=slot+1 end
+                name=partName(self,key,i,slot)
+                put(name,bytes)
+                put(name..".bak",bytes)
+                self.degraded[name]=nil
+                self.cache[name]=bytes
+                refs[i]={slot=slot,count=last-first+1,sum=check(bytes..name)}
+            end
+        end
+    end
+    return data,pages
 end
 function M.valid(d)
     if not (d.run and not d.run.business and G.valid(d.run) and d.business and d.business.business==true and G.valid(d.business)) then return false end
     if type(d.tickets)~="table" or type(d.daily)~="table" then return false end
+    if d.bestProfit~=nil and (type(d.bestProfit)~="number" or d.bestProfit%1~=0 or math.abs(d.bestProfit)>2147483647) then return false end
     if d.daily.day~=nil then
         if type(d.daily.day)~="string" or not d.daily.day:match("^%d%d%d%d%d%d%d%d$") or
-            type(d.daily.profit)~="number" or d.daily.profit%1~=0 or d.daily.profit< -G.START or
-            d.daily.profit>2147482646 then return false end
+            type(d.daily.profit)~="number" or d.daily.profit%1~=0 or d.daily.profit< -2147483647 or
+            d.daily.profit>2147483647 then return false end
     end
     for day,status in pairs(d.tickets) do
         if type(day)~="string" or not day:match("^d%d%d%d%d%d%d%d%d$") or status~="ready" then return false end
@@ -97,6 +251,19 @@ function M.upgrade(d,seed)
         d.business=G.new((seed+64123)%2147483647,true)
         d.tickets,d.daily={},{}
         d.started=d.run.stage~="end" and (d.run.opened>0 or d.run.paid>0)
+    end
+    -- Only the last completed run and daily net have trustworthy capital
+    -- information in legacy saves. Keep older gross history explicitly gross.
+    if d.bestProfit==nil then
+        d.bestProfit=d.daily.profit
+        if d.run.stage=="end" and d.run.profit then
+            local net=d.run.profit
+            d.bestProfit=math.max(d.bestProfit or net,net)
+            if d.history[1] and d.history[1].score==d.run.final then
+                d.history[1].capital=G.baseCapital(d.run)
+                d.history[1].profit=net
+            end
+        end
     end
     -- Only refresh unsold offers. An already paid-for piece retains its original
     -- contract value; the guide explicitly shows its appraisal at the new rate.
@@ -125,58 +292,88 @@ function M.cardCount(d)
     return n,first
 end
 function M.open(seed)
-    local self=setmetatable({uid=account(),rev=0,seed=seed},{__index=M})
-    local d,bad=latest(self)
+    local self=setmetatable({uid=account(),rev=0,seed=seed,headers={},roots={},cache={},sums={},degraded={},decoded={}},{__index=M})
+    local d,bad,unknown=latest(self)
+    self.decoded,self.sums=nil,nil
     if d then self.data,self.rev,self.sum=d.data,d.rev,d.sum end
-    self.recovered=bad and d~=nil
-    self.locked=bad and d==nil
+    self.recovered=(bad or next(self.degraded)~=nil) and d~=nil
+    self.locked=unknown or (bad and not d) or not targetSlot(self)
     self.data=self.data or {run=G.new(seed),prefs={sound=true,music=true},best=0,games=0,history={}}
     M.upgrade(self.data,seed)
-    self.status=self.locked and "本机存档异常，暂不覆盖" or self.recovered and "已恢复上份本机存档" or "交易后保存在本机"
+    self.status=self.locked and "本机存档待核实，已保护，请重新进入" or self.recovered and "已从可用副本恢复" or "交易后保存在本机"
     return self
 end
-function M:commit()
+function M:commit(scope,index)
     if self.locked or self.uid~=account() then return false end
+    local start=os.clock and os.clock()
+    local target=targetSlot(self)
+    local writing=false
     local ok=pcall(function()
-        assert(M.valid(self.data))
-        local d,err=latest(self)
-        if (not d and (err or self.rev~=0)) or d and (d.rev~=self.rev or d.sum~=self.sum) then
-            self.locked=true
-            error("save changed")
-        end
+        assert(target and M.valid(self.data))
+        checkBaseline(self)
+        local snap,pages=prepare(self,not self.dirty and scope or nil,index)
         local rev=self.rev+1
-        local raw=cjson.encode(self.data)
-        local packet={v=3,uid=self.uid,rev=rev,payload=raw,check=check(raw..self.uid..tostring(rev))}
-        local target=rev%2+1
-        local f=assert(File(path(self,target),FILE_WRITE))
-        assert(f:IsOpen())
-        f:WriteString(cjson.encode(packet))
-        f:Close()
-        local read=assert(readSlot(self,target))
-        assert(read.rev==rev and read.sum==packet.check)
-        self.rev,self.sum=rev,packet.check
+        local raw=cjson.encode(snap)
+        local packet={v=4,uid=self.uid,rev=rev,payload=raw,check=check(raw..self.uid..tostring(rev))}
+        local bytes=cjson.encode(packet)
+        checkBaseline(self)
+        assert(self.uid==account())
+        writing=true
+        put(path(self,target),bytes)
+        self.headers[target]=bytes
+        self.roots[target]={rev=rev,pages=pages}
+        self.active,self.rev,self.sum=target,rev,packet.check
     end)
+    if not ok and writing then
+        -- A failed acknowledgement may still mean the new index exists.
+        -- Never blindly retry across an ambiguous commit.
+        local readable,raw=pcall(readText,path(self,target))
+        if not readable then self.locked=true
+        elseif raw~=self.headers[target] then
+            if raw and not pcall(cjson.decode,raw) then
+                self.headers[target]=raw
+                self.roots[target]=nil
+                if not targetSlot(self) then self.locked=true end
+            else self.locked=true end
+        end
+    end
+    if ok and start then
+        local cost=math.max(0,os.clock()-start)
+        self.saveCost=(self.saveCost or cost)*.8+cost*.2
+        self.quiet=math.min(.85,math.max(.3,.25+12*self.saveCost))
+    end
     self.dirty=not ok
-    self.status=ok and "已保存到本机" or self.locked and "存档已变化，请重新进入" or "本机保存失败，可再试"
+    self.status=ok and "已保存到本机" or self.locked and "存档待核实，已保护，请重新进入" or "本机保存失败，可再试"
     return ok
 end
 function M:finish(day)
     local d=self.data
-    if not G.leave(d.run) then return false end
-    local score=d.run.final
-    d.started=false
-    d.games=d.games+1
-    d.run.record=d.games==1 or score>d.best
-    d.run.profit=score-G.baseCapital(d.run)
-    d.run.day=day
-    if day and (d.daily.day~=day or d.run.profit>d.daily.profit) then
-        d.daily={day=day,profit=d.run.profit}
-        d.run.dayRecord=true
+    local run=d.run
+    local pending=shallow(d)
+    local finished=shallow(run)
+    if not G.leave(finished) then return false end
+    local score,capital=finished.final,G.baseCapital(finished)
+    local profit=score-capital
+    pending.run=finished
+    pending.started=false
+    pending.games=d.games+1
+    finished.record=not d.bestProfit or profit>d.bestProfit
+    finished.profit,finished.day=profit,day
+    if day and (d.daily.day~=day or profit>d.daily.profit) then
+        pending.daily={day=day,profit=profit}
+        finished.dayRecord=true
     end
-    d.best=math.max(d.best,score)
-    table.insert(d.history,1,{score=score,pairs=d.run.pairs,count=d.run.opened,day=day})
-    if #d.history>10 then table.remove(d.history) end
-    self:commit()
+    pending.best=math.max(d.best,score) -- legacy gross field, never submitted
+    pending.bestProfit=math.max(d.bestProfit or profit,profit)
+    pending.history={{score=score,capital=capital,profit=profit,pairs=run.pairs,count=run.opened,day=day}}
+    for i=1,math.min(9,#d.history) do pending.history[i+1]=d.history[i] end
+    self.data=pending
+    local saved=self:commit()
+    self.data=d
+    if not saved then return false end
+    for k,v in pairs(finished) do run[k]=v end
+    pending.run=run
+    for k,v in pairs(pending) do d[k]=v end
     return true
 end
 return M

@@ -257,6 +257,8 @@ local function compareView(app,a,b,base,list,pair,pct,isExisting,pairSwap)
     local one=app.page=="bag" and not list[app.index].b and not pairSwap
     local leftLabel=pairSwap and (pairSwap.keepSide==1 and "留甲 " or "留乙 ") or "甲 "
     local rightLabel=pairSwap and "新伴 " or "乙 "
+    if (a.repair or 1)>1 then leftLabel=leftLabel..require("Walnut/Shape").options(a.type,18)[a.repair].name.." " end
+    if (b.repair or 1)>1 then rightLabel=rightLabel..require("Walnut/Shape").options(b.type,18)[b.repair].name.." " end
     text(ax,base+8,leftLabel..D.varieties[a.type].short.." · ¥"..money(a.value),14,jade,nil,"bold",174,255,true)
     text(bx,base+8,rightLabel..D.varieties[b.type].short.." · ¥"..money(b.value)..(one and " ›" or ""),14,gold,nil,"bold",174,255,true)
     if one then P.hit("justOne",202,base-5,174,29) end
@@ -301,7 +303,8 @@ local function tabMarket(app,base,r,cy,topY,act)
     local y=topY+14
     text(195,y,v.name,33,white,nil,"brush",310,255,true)
     local d=(act-y)/5
-    text(195,y+d*.98,string.format("%s     %.1f mm     %d g",v.origin,w.outer,w.grams),16,gold,nil,"bold",350,255,true)
+    local tree=w.tree and (" · "..require("Walnut/Shape").options(w.type,12)[w.tree].name) or ""
+    text(195,y+d*.98,string.format("%s%s  ·  %s  ·  %.1f mm  %d g",v.origin,tree,D.dealers[w.dealer or 2],w.outer,w.grams),15,gold,nil,"bold",354,255,true)
     P.rule(y+d*1.46,300)
     P.huskTagCloud(D.huskTags(w),y+d*2.68,364,false)
     local free=not G.canBuy(s) and s.cash>=60
@@ -342,7 +345,7 @@ local function readings(app,w,open)
     if pulse>0 then P.fill(left,51,214,height,delta>=0 and jade or red,pulse*44,8) end
     if not open then
         text(27,70,"擦窗验货",17,gold,"l","serif")
-        text(27,96,rub and "青皮已磨薄，继续擦" or "按住果面，想擦哪就擦哪",14,white,"l",nil,193)
+        text(27,96,rub and "还没露核，按住继续擦" or "按住果面，想擦哪就擦哪",14,white,"l",nil,193)
         text(27,118,"拖动空白处转核桃",13,soft,"l")
         return
     end
@@ -385,7 +388,7 @@ local function workbench(app,w,r,cy,y,act)
     text(367,100,"买入 ¥"..money(w.cost),14,white,"r","bold",127,255,true)
     text(367,122,"已擦开 "..(progress==0 and open and "不足 1" or progress).."%",13,gold,"r","bold",127,255,true)
     if open then
-        text(195,y,"摊主出价",24,white,nil,"brush",340,255,true)
+        text(195,y,D.dealers[w.dealer or 2].."出价",22,white,nil,"bold",340,255,true)
         text(195,y+d*1.12,"¥ "..money(quote),33,gold,nil,"bold",340,255,true)
     else
         heading("擦青皮",y+3)
@@ -408,7 +411,7 @@ local function workbench(app,w,r,cy,y,act)
     if open then mainAction("takeBid",16,166,act,quote==0 and "丢弃废果 ¥0" or ("转手 "..money(quote)),quote==0 and "dark" or "jade")
     else mainAction("cut",16,166,act,"一刀开尖","ink") end
     mainAction("strip",193,181,act,"直接全剥","lacquer")
-    if app.s.business and not rub and not open then button("stash",93,app.h-49,204,37,"先不开，原封入库","ink",nil,nil,15)
+    if G.canStash(app.s) then button("stash",93,app.h-49,204,37,"先不开，原封入库","ink",nil,nil,15)
     elseif app.s.business then text(195,app.h-35,"拖空白处转动，来回刷才能看清沟纹",13,soft,nil,nil,350) end
 end
 local function inspect(app,base,r,cy,topY,act)
@@ -476,11 +479,12 @@ local function inspect(app,base,r,cy,topY,act)
         local valLine=isRefund
             and ("实值 "..money(w.value).."   ·   触发"..payTag.."退 "..money(payAmt))
             or (payAmt==0 and ("买入 "..money(w.cost).."     残值 ¥0（无人收货）") or ("买入 "..money(w.cost).."     现在值 "..money(w.value)))
+        if payTag and not isRefund then valLine="买入 "..money(w.cost).."  ·  白茬 "..money(w.value).."  ·  藏家收购 ×2" end
         tagLine(valLine,y+d*2.18,isRefund and jade or (payAmt==0 and red or white))
         facts(w,y+d*3)
-        tagLine(D.reason(w),y+d*4,(rich or isRefund) and jade or red)
+        tagLine(w.tree and w.ripe==0 and w.defect==0 and D.quality(w) or D.reason(w),y+d*4,(rich or isRefund) and jade or red)
         mainAction("keep",16,136,act,s.business and "存入仓库" or "留着配对","dark")
-        mainAction("sellResult",163,211,act,isRefund and ("领退赔  ¥"..money(payAmt)) or (payAmt==0 and "丢弃废果 ¥0" or ("卖出  ¥"..money(payAmt))),payAmt==0 and "dark" or "lacquer")
+        mainAction("sellResult",163,211,act,isRefund and ("领退赔  ¥"..money(payAmt)) or (payAmt==0 and "丢弃废果 ¥0" or ((payTag and "藏家收购  " or "卖出  ¥")..money(payAmt))),payAmt==0 and "dark" or "lacquer")
     end
     if s.business then button("guide",74,app.h-48,242,36,"自由试搭  ·  对照核桃图鉴","ink",nil,nil,15) end
 end
@@ -728,7 +732,7 @@ local function goods(app,base,r,cy,topY,act)
         heading(D.title(w),y)
         text(195,y+d*1.06,(shop and "开价  "..money(w.cost).."     " or "").."单只值  "..money(w.value),20,gold,nil,"bold",350)
         facts(w,y+d*2.1)
-        tagLine(D.grade(w).."   ·   "..D.reason(w),y+d*3.02,white)
+        tagLine(w.tree and w.ripe==0 and w.defect==0 and D.quality(w) or D.grade(w).."   ·   "..D.reason(w),y+d*3.02,white)
         tagLine(shop and "有自己开的单只，才能试配成品" or D.validForPair(w) and "两颗同品种、近尺寸的核桃才有机会" or "有硬伤或未熟透，单只折现更合适",y+d*4)
         local cands=not shop and G.candidates(s,w,app.index,false) or {}
         local liveAmt=shop and w.value or G.worth(s,w)

@@ -66,15 +66,12 @@ local function quote(w,r)
     else
         local peelDeduct=thickCue and 14.8 or 12.2
         local estEdge=max(34,min(51,(w.outer or 53)-peelDeduct))
-        local estBase=floor(90*1.31^(estEdge-40)+.5)
-        -- Single cheek or shoulder gives partial size read, still blending with husk prior
-        local partial=(seen.left or seen.right or seen.front) and .35 or 0
-        edgePrice=estBase*(1-partial)+tags[8].k*partial
+        edgePrice=Shape.edgePrice(w.type,estEdge)
     end
 
     -- 2) Rib count & through-to-base verification (the make-or-break factor!):
     -- Seeing 3/4 ribs at the tip/front creates suspense (could still stop short at half rib).
-    -- Opening the BASE confirms through-to-base (x3.2 / x12 / x6 / x32) or exposes two-and-a-half (x0.8)!
+    -- The base confirms the cultivar-specific premium or exposes a short rib.
     local ribK=1.0
     local tipRibs=D.tipRibs(w)
     if seen.half then
@@ -83,7 +80,9 @@ local function quote(w,r)
         -- Base completely confirms true rib symmetry & through-to-base status
         ribK=tags[1].k
     elseif seen.tip or seen.front then
-        if tipRibs==3 then
+        if w.type==12 then
+            ribK=1 -- no angular premium until the base is exposed
+        elseif tipRibs==3 then
             -- Guaranteed 3-rib contract has much higher prior probability of passing base check
             ribK=(w.guarantee==2) and 5.2 or 3.0
         elseif tipRibs==4 then
@@ -148,14 +147,14 @@ local function quote(w,r)
             if seen.bad then
                 ripeK=0
             else
-                local confirmedMulti=seen.base and not w.shortRib and (w.ribs or 2)>=3
+                local confirmedMulti=seen.base and not w.shortRib and Shape.rareRibs(w)
                 local confirmedGiant=edgeKnown and (w.edge or 0)>=45.0
                 if confirmedMulti or confirmedGiant then
                     ripeK=.12
                 else
                     local peelDeduct=thickCue and 14.8 or 12.2
                     local estEdge=max(34,min(51,(w.outer or 53)-peelDeduct))
-                    local multiPossible=(not seen.base and not seen.half) and ((seen.tip or seen.front) and tipRibs>=3 or (not seen.tip and not seen.front and (w.guarantee==2 or w.guarantee==3)))
+                    local multiPossible=w.type~=12 and (not seen.base and not seen.half) and ((seen.tip or seen.front) and tipRibs>=3 or (not seen.tip and not seen.front and (w.guarantee==2 or w.guarantee==3)))
                     local giantPossible=(not edgeKnown) and estEdge>=43.8
                     ripeK=(multiPossible or giantPossible) and .05 or 0
                 end
@@ -194,7 +193,10 @@ local function quote(w,r)
         backFlawK=baseRisk+(1.0-baseRisk)*cleared
     end
 
-    local raw=edgePrice*ribK*frameK*grainK*pileK*bellyK*tipK*baseK*thickK*ripeK*tipFlawK*backFlawK
+    local premium=Shape.premium(ribK,tags[12].k,
+        (seen.front or seen.left or seen.right) and tags[13].k or 1,
+        seen.base and tags[14].k or 1,seen.left and seen.right and tags[15].k or 1)
+    local raw=edgePrice*premium*frameK*grainK*pileK*bellyK*tipK*baseK*thickK*ripeK*tipFlawK*backFlawK
 
     -- Market stall event bonuses (only applied on publicly visible/discovered facts)
     local ev=w.stallEvent
@@ -208,6 +210,9 @@ local function quote(w,r)
     local area=r.area or 0
     local clean=r.cleanArea or 0
     local dealerSpread=.92+.08*min(1,area/.75)
+    -- Stable per offer. A public, small risk preference fades with exposure.
+    local uncertainty=max(0,1-area/.75)
+    dealerSpread=dealerSpread*(1+.03*((w.dealer or 2)-2)*uncertainty)
     -- Pulp clarity factor: rubbing already gets ~90% accuracy; brushing clears
     -- furrow pulp to converge the final 10% cleanly to exact w.value at full clear.
     local clarity=area>.001 and min(1,clean/max(.05,area*.78)) or 0
@@ -323,7 +328,7 @@ function R.repairCapLip(r)
             end
         end
     end
-    if touched then r.rev=(r.rev or 0)+1 end
+    if touched then r.rev=(r.rev or 0)+1 r.backCov=backCoverage(r) end
     return touched
 end
 function R.valid(r)
@@ -415,8 +420,16 @@ local function record(w,r,key,label)
             label=bName.." · "..D.patterns[w.pattern]
         end
     end
+    if w.tree and first and w.ripe==0 then
+        if key=="base" and w.guarantee~=2 then
+            label=label.." · "..Shape.options(w.type,14)[w.bone].name
+        elseif (key=="left" and r.seen.right) or (key=="right" and r.seen.left) then
+            label=Shape.options(w.type,15)[w.oil].name.." · "..string.format("%.1f mm",w.edge)
+        elseif (key=="front" or key=="left" or key=="right") and not (r.seen.front or r.seen.left or r.seen.right) then
+            label=Shape.options(w.type,13)[w.skinGrade].name.." · "..label
+        end
+    end
     if key then r.seen[key]=true end
-    r.backCov=backCoverage(r)
     r.offer=quote(w,r)
     local delta=r.offer-previous
     local list=r.events
@@ -485,6 +498,7 @@ function R.stamp(s,x,y,z,radius,depth,brushing,pass)
     local w=s.current
     local r=w.rub or blank(w,s.stage=="window")
     cleanMap(r,true)
+    r.backCov=r.backCov or backCoverage(r)
     local target=brushing and r.clean or r.rows
     local latitude=math.asin(max(-1,min(1,y)))
     local low=max(0,floor((latitude-radius)*H/pi+H*.5))
@@ -536,6 +550,9 @@ function R.stamp(s,x,y,z,radius,depth,brushing,pass)
                         lipCols[i]=true
                     end
                     if old<45 and strength>=45 then
+                        if not brushing and sz[i]*ring[j]>.25 then
+                            r.backCov=min(1,r.backCov+ring[j]/backTotal)
+                        end
                         if brushing or not cap then
                             added=added+ring[j]
                             if not full then
@@ -554,7 +571,7 @@ function R.stamp(s,x,y,z,radius,depth,brushing,pass)
             changed=true
         end
     end
-    if lipCols and clearCapLip(r,lipCols) then changed=true end
+    if lipCols and clearCapLip(r,lipCols) then changed=true r.backCov=backCoverage(r) end
     if not changed then return false end
     if brushing then r.effort=min(1,(r.effort or r.cleanArea)+effort/(63*total)) end
     r.rev=r.rev+1

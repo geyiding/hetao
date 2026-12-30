@@ -28,19 +28,21 @@ function B.enter(app,returnTo)
     selectSide(app,1,returnTo or "detail")
 end
 
-function B.save(app)
+function B.save(app,coalesce)
     local b=app.bench
     if b and b.dirty then
-        b.dirty=nil
-        if not app.store:commit() then app:message(app.store.status) end
+        if coalesce and b.lastSave and b.age-b.lastSave<(app.store.quiet or .4) then return end
+        b.dirty,b.since=nil,nil
+        b.lastSave=b.age
+        if not app.store:commit("care",app.index) then app:message(app.store.status) end
     end
 end
 
-function B.cancel(app)
+function B.cancel(app,coalesce)
     local b=app.bench
     if b then
         b.point,b.compare,b.cursor=nil,nil,nil
-        B.save(app)
+        B.save(app,coalesce)
     end
 end
 
@@ -104,7 +106,6 @@ function B.down(app,d,x,y)
     if d.id~="careFruit" then return end
     d.touched=Stage.shellPoint(x,y)~=nil
     d.tool=d.touched and not b.airy and C.wet(b.w)<=0 and b.stage~=5 and "rub" or nil
-    d.savedAt=app.clock
     d.spare=0
 end
 
@@ -131,6 +132,7 @@ function B.drag(app,d,x,y,dx,dy,phase)
                 d.spare=d.spare-units
                 if units>=1 and C.stroke(w,"rub",units) then
                     b.dirty=true
+                    b.since=b.since or b.age
                     b.last=b.age
                     if b.age-(b.sound or -1)>.24 then
                         Audio.play("pick",.30)
@@ -143,7 +145,7 @@ function B.drag(app,d,x,y,dx,dy,phase)
     end
     if phase=="Up" then
         app.down=nil
-        B.cancel(app)
+        B.cancel(app,true)
     end
     return true
 end
@@ -173,14 +175,11 @@ function B.tick(app,dt)
                 end
             end
         end
-        if b.age-(b.autoSave or 0)>1.5 then
-            b.autoSave=b.age
-            B.save(app)
-        end
     end
-    if app.down and app.down.savedAt and app.clock-app.down.savedAt>2.0 then
-        B.save(app)
-        app.down.savedAt=app.clock
+    if b.dirty then
+        b.since=b.since or b.age
+        local idle=not app.down and not b.autoRub and b.age-(b.last or 0)>=(app.store.quiet or .4)
+        if idle or b.age-b.since>=(b.autoRub and 1.5 or 2) then B.save(app) end
     end
     local stage=C.stage(b.w)
     if stage~=b.stage then

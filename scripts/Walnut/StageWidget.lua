@@ -160,16 +160,20 @@ function Stage.shellPoint(x,y)
     if hit and hit.drawable then return Stage.actors[1].pit:WorldToLocal(hit.position):Normalized() end
 end
 local function upload(r)
-    Rub.repairCapLip(r)
     if Stage.source==r and Stage.revision==r.rev then return end
+    if Stage.source~=r then Rub.repairCapLip(r) end
     for j,row in ipairs(r.rows) do
         local clean=r.clean and r.clean[j] or false
         if row~=Stage.maskRows[j] or clean~=Stage.cleanRows[j] then
+            local old,oldClean=Stage.maskRows[j],Stage.cleanRows[j]
             for i=0,Rub.W do
                 local k=i%Rub.W+1
-                local ink=Stage.ink[row:byte(k)-48]
-                ink.g=clean and (clean:byte(k)-48)/63 or 1
-                Stage.mask:SetPixel(i,j-1,ink)
+                if not old or old:byte(k)~=row:byte(k) or (not oldClean)~=(not clean)
+                    or (clean and oldClean:byte(k)~=clean:byte(k)) then
+                    local ink=Stage.ink[row:byte(k)-48]
+                    ink.g=clean and (clean:byte(k)-48)/63 or 1
+                    Stage.mask:SetPixel(i,j-1,ink)
+                end
             end
             Stage.maskRows[j],Stage.cleanRows[j]=row,clean
         end
@@ -182,8 +186,33 @@ local function varietyShaderParams(f)
     local trans=(v and v.translucency) or .75
     return Care.style(f)-1, trans, 0, f.ripe or 0
 end
+-- Cultivar relief slots follow devtools/sculpt.mjs. Never sample a relief
+-- baked for a different topology (especially on short or uneven ribs).
+local function studyTile(f,idx)
+    if not f.tree then return 0 end
+    if f.type==12 then return (f.pattern==2 and 5 or 11)+idx-6 end
+    if f.type==7 and f.pattern==1 then return 1 end
+    local tri=idx==7 and 0 or idx==9 and 1 or idx==10 and 2
+    if f.type==8 and f.pattern==3 then return tri and 17+tri or 2 end
+    if f.type==9 and f.pattern==4 then return tri and 20+tri or 3 end
+    if f.type==11 and f.pattern==2 then return 4 end
+    return 0
+end
 local function shell(mat,f,idx)
     mat:SetSurfaceTexture("shell_relief",Stage.relief)
+    local tile=studyTile(f,idx)
+    if tile>0 then
+        if not Stage.studyRelief then
+            local tex=Texture2D:new()
+            tex:SetNumLevels(1)
+            tex:SetSRGB(false)
+            tex:SetFilterMode(FILTER_NEAREST)
+            tex:SetData(cache:GetResource("Image","Textures/GuideRelief.png"),false)
+            Stage.studyRelief=tex
+        end
+        mat:SetSurfaceTexture("study_relief",Stage.studyRelief)
+    end
+    uniform(mat,"u_study",f.tree and f.type or 0,tile,(f.skinGrade or 2)-2,(f.oil or 2)-2)
     uniform(mat,"u_fruit",1,f.tone,f.defect,f.seed*.001)
     uniform(mat,"u_ripe",varietyShaderParams(f))
     uniform(mat,"u_shape",Shape.codes(f))
@@ -269,6 +298,12 @@ local function pose(o,f,x,y,r,yaw,tilt,kind,time,sweep,patina,spin)
         local height=.89/(pile+.059)
         local natural=.92*shape/(f.form*(pile+.025))
         local py,pz=height+(natural-height)*unveil,k*f.belly/f.edge*1.045
+        if f.tree then
+            local b=Compare.bounds(f)
+            local span=k*(b[2]-b[1])
+            py=py+(span*shape/(f.form*(b[4]-b[3]))-py)*unveil
+            pz=pz+(span*f.belly/f.edge/(b[6]-b[5])-pz)*unveil
+        end
         o.pit.scale=Vector3(k,py,pz)
         local wet=rub and rub.clean and (wash and 1-Stage.sweepClean or 1) or 0
         uniform(o.core,"u_pulp",k,py,pz,wet)

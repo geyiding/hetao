@@ -29,7 +29,7 @@ end
 function R:best(which)
     local d=self.store.data
     if which=="total" then
-        return higher(self.all,d.games>0 and d.best-Game.START or nil)
+        return higher(self.all,d.bestProfit)
     end
     return higher(self.today,self.dayId and self.dayId==d.daily.day and d.daily.profit or nil)
 end
@@ -54,7 +54,7 @@ function R:redeem(i)
     if self.busy or st.locked or st.dirty or st.uid=="guest" or not R.day(st.uid) or d.pending then return false end
     local _,day=Store.cardCount(d)
     local w=d.business.bag[i]
-    if not day or not w or w.b or w.reserved or d.business.stage~="market" then return false end
+    if not day or not Game.canCard(w) or w.reserved or d.business.stage~="market" then return false end
     local token=string.format("use_%s_%d_%d_%d",day,w.seed,st.rev,math.random(1,999999999))
     d.pending={day=day,token=token}
     w.reserved=token
@@ -100,8 +100,9 @@ function R:sync(show,tab)
             if not pcall(cb,...) then fail() end
         end,error=function() if not used then fail() end end,timeout=function() if not used then fail() end end}
     end
+    local localOnly=false
     local function done()
-        self.status="已同步云榜"
+        self.status=localOnly and "超出榜单范围的净亏已记在本机" or "已同步云榜"
         self.busy,self.failed=false,false
         if self.again then self:sync(self.show) end
     end
@@ -148,12 +149,14 @@ function R:sync(show,tab)
         local reserved
         if p then
             local receipt=book.entries[p.day]
-            assert(receipt and receipt~="ready" and receipt~="check")
+            assert(receipt and receipt~="check")
             if receipt==p.token then
                 paired=assert(Game.applyTicket(d.business,p.token))
             else
                 for _,w in ipairs(d.business.bag) do if w.reserved==p.token then reserved=w w.reserved=nil end end
-                conflict=true
+                if receipt=="ready" then
+                    assert(reserved and not Game.canCard(reserved))
+                else conflict=true end
             end
             d.pending=nil changed=true
         end
@@ -190,8 +193,17 @@ function R:sync(show,tab)
         local oldDay,oldAll=score(ints[daily]),score(ints[R.allKey])
         -- Historical v2 scores were gross exit funds, with the same 1,000 entry.
         local legacy=ints.walnut_exit_v2
-        local today=higher(oldDay,d.daily.day==day and d.daily.profit or nil)
-        local all=higher(oldAll,higher(today,d.games>0 and d.best-Game.START or nil))
+        -- Zero means no entry on the existing positive-integer boards.
+        -- Keep unrepresentable losses locally without inflating their rank.
+        local function eligible(net)
+            if net and (net+R.offset<1 or net+R.offset>2147483647) then
+                localOnly=true
+                return nil
+            end
+            return net
+        end
+        local today=higher(oldDay,eligible(d.daily.day==day and d.daily.profit or nil))
+        local all=higher(oldAll,higher(today,eligible(d.bestProfit)))
         if legacy and legacy>0 then all=higher(all,legacy-Game.START) end
         local dateKey="d"..day
         local changed=false
@@ -199,7 +211,16 @@ function R:sync(show,tab)
         local pending=d.pending
         if pending then
             assert(entries[pending.day]~=nil)
-            if entries[pending.day]=="ready" then entries[pending.day]=pending.token changed=true end
+            local target
+            for _,w in ipairs(d.business.bag) do if w.reserved==pending.token then target=w break end end
+            assert(target)
+            if Game.canCard(target) then
+                if entries[pending.day]=="ready" then entries[pending.day]=pending.token changed=true end
+            elseif entries[pending.day]==pending.token then
+                -- Only roll back our exact, unfulfillable legacy reservation.
+                entries[pending.day]="ready"
+                changed=true
+            end
         end
         local function save()
             if st.locked or st.dirty or R.day(id)~=day then fail() return end

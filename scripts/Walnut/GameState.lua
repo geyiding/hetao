@@ -52,8 +52,15 @@ function G.buy(s,i,stash)
     pay(s,w.cost)
     if s.business then
         -- Only replace the sold lot. A change of offers is otherwise explicit.
-        local incoming=D.basket(s)
-        s.stock[i]=incoming[i]
+        -- Legacy clients protected all three slots. Retire that one legacy
+        -- batch on purchase; current offers only replace the bought slot.
+        local legacy=(s.lossStreak or 0)>=5 and not s.stock[1].relief
+        if w.relief or legacy then
+            w.relief=nil
+            s.lossStreak=0
+        end
+        local incoming=D.basket(s,true)
+        if legacy then s.stock=incoming else s.stock[i]=incoming[i] end
         s.selected=i%3+1
         if s.stock[s.selected].cost>s.cash then s.selected=bestAffordable(s) end
         s.rerolled=false
@@ -66,8 +73,15 @@ function G.buy(s,i,stash)
     end
     return true
 end
+function G.canStash(s)
+    local w=s.current
+    if not s.business or s.stage~="knife" or not w then return false end
+    local r=w.rub
+    return not r or (not r.cap and r.area==0 and not next(r.seen))
+end
 function G.stash(s)
-    if not s.business or s.stage~="knife" or not s.current or s.current.rub then return false end
+    if not G.canStash(s) then return false end
+    s.current.rub=nil
     s.sealed[#s.sealed+1]=s.current
     s.current,s.stage=nil,"market"
     s.opened=s.opened-1
@@ -129,19 +143,19 @@ function G.dispose(s,keep)
     else earn(s,value) end
     -- PRD loss-streak pity tracker: increments on loss, resets immediately on win!
     local prevStreak=s.lossStreak or 0
+    local pending=s.business and s.stock[1] and s.stock[1].relief
     local won=(w.cost==0 and value>0) or (w.cost>0 and value>w.cost)
     local lost=(value==0) or (w.cost>0 and value<w.cost)
-    if won then
-        s.lossStreak=0
-    elseif lost then
-        s.lossStreak=prevStreak+1
+    if not pending then
+        if won then s.lossStreak=0
+        elseif lost then s.lossStreak=prevStreak+1 end
     end
     record(s,value-w.cost,D.title(w))
     s.current=nil
     s.stage="market"
     -- Refresh business stock when pity tier activates/advances or resets after a win,
-    -- so consecutive blind opens immediately feel smooth PRD compensation and strict overall odds.
-    if s.business and ((s.lossStreak or 0)>=2 or (prevStreak>=2 and (s.lossStreak or 0)==0)) then
+    -- without generating a second bonus while the first is still on the stall.
+    if s.business and not pending and ((s.lossStreak or 0)>=2 or (prevStreak>=2 and (s.lossStreak or 0)==0)) then
         s.stock=D.basket(s)
         s.selected=bestAffordable(s)
         s.rerolled=false
@@ -157,7 +171,8 @@ function G.shuffle(s)
     if s.stage~="market" or G.closed(s) then return false end
     if s.business then
         -- Browsing the market in business mode is always free and unlimited.
-        s.stock=D.basket(s)
+        if (s.lossStreak or 0)>=5 then s.lossStreak=0 end
+        s.stock=D.basket(s,true)
         s.selected=bestAffordable(s)
         s.rerolled=false
         return true
@@ -289,19 +304,22 @@ function G.rescue(s)
     s.rerolled=false
     return true
 end
+function G.canCard(a)
+    return a and not a.b and (a.value or 0)>0
+end
 function G.cardPair(a)
-    if not a or a.b then return end
+    if not G.canCard(a) then return end
     local b={}
     for k,v in pairs(a) do if k~="reserved" and k~="rub" then b[k]=v end end
     b.cost,b.seed,b.cardMate=0,a.seed%98000+1,true
-    local mult=a.ribs>2 and 5.45 or 4.90
+    local mult=require("Walnut/Shape").rareRibs(a) and 5.45 or 4.90
     local value=math.floor(2*a.value*mult+.5)
     return {a=a,b=b,grade="双生绝配",mult=mult,matchPct=100.0,value=value,cost=a.cost,gain=value-2*a.value,card=true}
 end
 function G.applyTicket(s,token)
     if not s.business or not token then return false end
     for i,a in ipairs(s.bag) do
-        if a.reserved==token and not a.b then
+        if a.reserved==token and G.canCard(a) then
             a.reserved=nil
             s.bag[i]=G.cardPair(a)
             s.pairs=s.pairs+1
@@ -331,7 +349,7 @@ end
 function G.adFreeSealed(s)
     if not s.business or s.stage~="market" then return false end
     local savedEvent=s.event
-    local batch=D.basket(s)
+    local batch=D.basket(s,true)
     s.event=savedEvent
     for i=1,3 do
         local w=batch[i]
@@ -358,6 +376,11 @@ end
 local function fruit(w)
     if type(w)~="table" or not amount(w.value) or not amount(w.cost) then return false end
     if w.b then return not w.a.b and not w.b.b and fruit(w.a) and fruit(w.b) and w.cost==w.a.cost+w.b.cost and w.value>w.a.value+w.b.value end
+    if w.repair~=nil and (not amount(w.repair) or w.repair<1 or w.repair>4) then return false end
+    if w.tree~=nil or w.skinGrade~=nil or w.bone~=nil or w.oil~=nil then
+        if not (amount(w.tree) and w.tree>=1 and w.tree<=4 and amount(w.skinGrade) and w.skinGrade>=1 and w.skinGrade<=4
+            and amount(w.bone) and w.bone>=1 and w.bone<=3 and amount(w.oil) and w.oil>=1 and w.oil<=3) then return false end
+    end
     return Care.valid(w) and Rub.valid(w.rub) and D.varieties[w.type] and amount(w.seed) and amount(w.bid) and w.ribs>=2 and w.ribs<=4 and
         w.edge>0 and w.height>0 and w.belly>0 and w.weight>0 and w.form>0 and w.defect>=0 and w.defect<=4 and
         (w.ripe==nil or (w.ripe>=0 and w.ripe<=2)) and (w.guarantee==nil or (w.guarantee>=0 and w.guarantee<=3))

@@ -6,7 +6,15 @@ end
 local a,b=fruit(),fruit()
 b.edge,b.height,b.weight,b.value,b.cost,b.pattern=38.6,34.6,12.6,107,161,1
 local p=D.pair(a,b,{[4]=true})
-assert(p.grade=="顺手对" and p.value==255 and p.value-b.cost-a.value==49)
+-- Score-based matching replaced the flat premium and retired perk.
+assert(p.grade=="顺手对" and p.matchPct==45.7 and p.mult==1.35)
+assert(p.value==205 and p.value-b.cost-a.value==-1)
+local left,right=fruit(),fruit()
+for _,w in ipairs({left,right}) do w.tree,w.skinGrade,w.bone,w.oil=1,2,2,2 end
+local perfect=D.pair(left,right,{})
+right.skinGrade,right.oil=4,3
+local other=D.pair(left,right,{})
+assert(perfect.matchPct==100 and other.matchPct<perfect.matchPct and other.value<perfect.value)
 assert(C.summary(a,b):find("高1.7、窄1.6",1,true))
 local function near(x,y) assert(math.abs(x-y)<.0001) end
 for i=1,11 do
@@ -53,4 +61,4 @@ for face=1,4 do
 end
 a.shortRib=true
 assert(C.variant(a)<2)
-print("Comparison passed: 11 meshes x 4 views; 40.2 vs 38.6 sample net +49")
+print("Comparison passed: 11 meshes x 4 views; 40.2 vs 38.6 sample net -1, material matching")

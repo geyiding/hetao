@@ -81,51 +81,126 @@ local function rubShell(rounds)
 end
 local function flow()
     if not qaMode or app.lock>0 or #app.hits==0 then return end
+    if qaMode=="stallTouch" or qaMode=="stallTap" or qaMode=="stallOffer" then
+        n=n+1
+        local s=app.s
+        local _,_,cy=Stage.layout(app.h)
+        if n==1 then
+            app.auditSeed=s.current.seed
+            pointer("Down",195,cy) pointer("Up",195,cy)
+            assert(s.current.rub.area==0 and Game.canStash(s))
+            if qaMode=="stallTap" then qaMode=nil end
+        elseif n==2 then
+            tap("stash") assert(#s.sealed==1 and not s.sealed[1].rub)
+        elseif n==3 then
+            app:act("catalog")
+            app:act("openStoredDirect",1)
+            assert(s.current.seed==app.auditSeed and #s.sealed==0)
+            app:pose()
+        elseif n==4 then
+            pointer("Down",160,cy) pointer("Move",226,cy) pointer("Up",226,cy)
+            assert(s.stage=="window" and not Game.canStash(s))
+        else
+            for _,hit in ipairs(app.hits) do assert(hit.id~="stash") end
+            assert(target("takeBid"))
+            print("[StallTest] PASSED tap, stash, unseal, rub and offer")
+            if qaMode=="stallTouch" then
+                local saved=app.store.rev
+                local rev=s.current.rub.rev
+                pointer("Down",195,cy-40) pointer("Move",220,cy-43) pointer("Up",220,cy-43)
+                local rub=s.current.rub
+                assert(rub.rev>rev and app.rubDirty and saved==app.store.rev)
+                app:switchMode(app.store.data.run)
+                local restored=Store.open(123)
+                local old=restored.data.business
+                assert(not restored.locked and restored.rev==saved+1 and old.cash==s.cash)
+                assert(old.current.rub.rev==rub.rev and old.current.rub.offer==rub.offer)
+                assert(old.current.seed==app.auditSeed and #old.sealed==0)
+                local C=require("Walnut/Care")
+                local B=require("Walnut/CareBench")
+                local item=Data.fruit(old,4,2,true)
+                old.bag={item}
+                local temp={s=old,index=1,store=restored,bench={w=item,item=item,age=0,autoRub=true,stage=C.stage(item)}}
+                assert(restored:commit())
+                local at=restored.rev
+                for j=1,68 do B.tick(temp,.05) end
+                assert(restored.rev==at+2 and temp.bench.dirty)
+                B.cancel(temp)
+                assert(restored.rev==at+3 and Store.open(12).data.business.bag[1].ridge==item.ridge)
+                print("[StallTest] RECOVERED mode switch, care checkpoints and cancel")
+            end
+            qaMode=nil
+        end
+        return
+    end
     if qaMode=="mixTouch" then
         n=n+1
-        local g=app.guide
-        local m=g.mix
-        if n==1 then
-            app.initialCash,app.initialSeed=app.s.cash,app.s.seed
-            tap("mix")
-        elseif n==2 then assert(m.delta==0) tap("option4")
-        elseif n==3 then assert(m.w.ribs==3 and m.face==3 and m.delta<0) tap("category8")
-        elseif n==4 then tap("option3")
-        elseif n==5 then assert(m.w.edge==48.3) tap("category9")
-        elseif n==6 then tap("option3")
-        elseif n==7 then
-            assert(m.face==5 and m.w.defect==2)
-            local y=app.h*.32
-            pointer("Down",170,y) pointer("Move",221,y+9) pointer("Up",221,y+9)
-            assert(m.spin)
-            tap("kindPrev")
-        elseif n==8 then assert(m.w.type==5) tap("category10")
-        elseif n==9 then tap("option1")
-        elseif n==10 then
-            assert(m.picks[10]==1 and m.face==3)
-            app.thinPrice=m.value
-            tap("option3")
-        elseif n==11 then
-            assert(m.value>app.thinPrice and m.tags[10].name=="厚棱")
-            tap("category7")
-        elseif n==12 then tap("option1")
-        elseif n==13 then
-            assert(m.face==4)
+        local m=app.guide and app.guide.mix
+        if n==1 then app.initialCash,app.initialSeed=app.s.cash,app.s.seed end
+        if n<=12 then
+            tap("pickVariety"..n)
+            assert(app.guide.mix.variety==n and app.guide.mix.delta==0)
+        elseif n==13 then tap("pickVariety2")
+        elseif n==14 then tap("tab1")
+        elseif n==15 then tap("category4")
+        elseif n==16 then
+            assert(m.picks[4]==3)
+            for _,hit in ipairs(app.hits) do assert(not hit.id:find("^option")) end
+            tap("category8")
+        elseif n==17 then tap("option3")
+        elseif n==18 then assert(m.picks[8]==411) tap("category10")
+        elseif n==19 then tap("option1")
+        elseif n==20 then app.thinPrice=m.value tap("option3")
+        elseif n==21 then assert(m.value>app.thinPrice) tap("category7")
+        elseif n==22 then
             local y=app.h*.32
             pointer("Down",170,y) pointer("Move",221,y+9) pointer("Up",221,y+9)
             assert(m.spin)
             app.testSpin=m.spin
             tap("option2")
-        elseif n==14 then
-            assert(m.face==4 and m.spin==app.testSpin and m.picks[7]==2)
-            tap("option3")
-        elseif n==15 then
-            assert(m.face==4 and m.spin==app.testSpin and m.picks[7]==3)
-            tap("resetMix")
-        elseif n==16 then assert(m.delta==0 and m.w.ribs==4 and m.w.edge==48.2) tap("backMix")
+        elseif n==23 then assert(m.face==4 and m.spin==app.testSpin and m.picks[7]==2) tap("info")
+        elseif n==24 then assert(m.info) tap("study3")
+        elseif n==25 then assert(m.detail==3) tap("study7")
+        elseif n==26 then assert(m.detail==7 and m.face==4) tap("info")
+        elseif n==27 then assert(not m.info) tap("kindNext")
+        elseif n==28 then assert(m.variety==3 and m.picks[6]==3) tap("kindPrev")
+        elseif n==29 then assert(m.variety==2) tap("resetMix")
+        elseif n==30 then assert(m.detail==0 and m.delta==0 and m.picks[8]==410) tap("pickVariety7")
+        elseif n==31 then tap("prices")
+        elseif n==32 then assert(m.prices and m.variety==7) tap("sheet1")
+        elseif n==33 then assert(m.sheet==1) tap("sheet2")
+        elseif n==34 then assert(m.sheet==2) tap("sheet3")
+        elseif n==35 then assert(m.sheet==3) tap("priceNotes")
+        elseif n==36 then assert(m.sheet==0) tap("kindPrev")
+        elseif n==37 then assert(m.prices and m.variety==6) tap("prices")
+        elseif n==38 then assert(not m.prices) tap("pickVariety7")
+        elseif n==39 then tap("preset1")
+        elseif n==40 then assert(m.live==0 and m.w.ripe==2) tap("preset4")
+        elseif n==41 then assert(m.value==6958) tap("preset5")
+        elseif n==42 then assert(m.live>m.value) tap("tab2")
+        elseif n==43 then tap("category13")
+        elseif n==44 then tap("option2")
+        elseif n==45 then assert(m.w.skinGrade==2 and m.live<11481) tap("tab3")
+        elseif n==46 then tap("hold")
+        elseif n==47 then assert(app.guide.pct==100) tap("changeB")
+        elseif n==48 then tap("category9")
+        elseif n==49 then tap("option3")
+        elseif n==50 then tap("tab3")
+        elseif n==51 then assert(not app.guide.pair) tap("swap")
+        elseif n==52 then assert(app.guide.hold.defect==2 and m.w.defect==0) tap("release")
+        elseif n==53 then tap("tab4")
+        elseif n==54 then tap("contractExample")
+        elseif n==55 then assert(m.bounty==m.value*2) tap("tab2")
+        elseif n==56 then tap("category18")
+        elseif n==57 then app.untrimmed=m.value tap("option4")
+        elseif n==58 then assert(m.value<app.untrimmed and m.bounty==0) tap("option1")
+        elseif n==59 then assert(m.value==app.untrimmed) tap("prices")
+        elseif n==60 then tap("sheet4")
+        elseif n==61 then assert(m.sheet==4) tap("prices")
+        elseif n==62 then tap("backGuide")
         else
-            assert(not m and g.index==1 and app.s.cash==app.initialCash and app.s.seed==app.initialSeed)
-            print("[MixTest] PASSED 17 stages, thickness price delta, persistent drag, reset and return")
+            assert(not m and app.s.cash==app.initialCash and app.s.seed==app.initialSeed)
+            print("[MixTest] PASSED 63 stages, 12 cultivars, trait limits, price sources, study, drag, reset and return")
             qaMode=nil
         end
         return

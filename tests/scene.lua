@@ -33,6 +33,18 @@ local function chooseSeed()
 end
 function Start()
     local s=chooseSeed()
+    if mode=="stallTouch" then
+        local open=Store.open
+        local st=open(802)
+        assert(st.rev==0 and st.uid=="guest" and not st.locked)
+        st.data.prefs={music=false,sound=false}
+        assert(Game.buy(st.data.business,1) and st:commit())
+        Store.open=function() return st end
+        startNormal()
+        Store.open=open
+        qaMode=mode
+        return
+    end
     if mode=="play" then
         local original=Store.open
         local profile=original(123)
@@ -54,6 +66,74 @@ function Start()
     Store.open=function() return testStore end
     startNormal()
     app.rank.sync=function(b) b.status="登录 TapTap 后可查看云榜" end
+    if mode=="stallTap" or mode=="stallOffer" then
+        local biz=app.s
+        assert(Game.buy(biz,1))
+        app:resetView()
+        app:pose()
+        qaMode=mode
+        return
+    end
+    if mode=="emptyCard" then
+        local w=app.s.shop[1]
+        w.ripe,w.value=2,0
+        app.s.bag={w}
+        testStore.data.tickets.d20261229="ready"
+        app:act("cards")
+        return
+    end
+    if mode=="collector" or mode=="collectorBook" then
+        local biz=app.s
+        for attempt=1,100000 do
+            local w=Data.fruit(biz,7,1)
+            if Data.bounty(w)>0 and w.cost<=biz.cash then
+                biz.stock[1]=w
+                assert(Game.buy(biz,1) and Game.strip(biz) and Game.finishClean(biz))
+                if mode=="collectorBook" then
+                    app:act("guide")
+                    assert(app.guide.mix.value==w.value)
+                    app:act("tab",4)
+                end
+                return
+            end
+        end
+        error("no matching Shenji offer")
+    end
+    if mode:match("^book") then
+        app:act("guide")
+        local typ=tonumber(mode:match("(%d+)"))
+        if typ then app:act("pickVariety",typ) end
+        if mode:match("Floor") then app:act("preset",1) end
+        if mode:match("Top") then app:act("preset",4) end
+        if mode:match("Glass") then app:act("preset",5) end
+        if mode:match("Material") then app:act("category",13) end
+        if mode:match("Age") then app:act("category",17) end
+        if mode:match("Ripe") then app:act("category",11) end
+        if mode:match("Pair") then app:act("hold") end
+        if mode:match("Fix") then app:act("category",18) app:act("option",4) end
+        if mode:match("Ribs") then app:act("category",1) end
+        if mode:match("Mismatch") then
+            app:act("category",1) app:act("option",4)
+            app:act("hold") app:act("category",1) app:act("option",3)
+            app:act("category",18) app:act("option",4) app:act("tab",3)
+        end
+        if mode:match("Target") then app:act("contractExample") end
+        if mode:match("Info") then app:act("info") app:act("study",7) end
+        if mode:match("Grain") then app:act("category",3) end
+        if mode:match("Size") then app:act("category",8) end
+        if mode:match("Tip") then app:act("category",6) end
+        if mode:match("Edge") then app:act("category",10) end
+        if mode:match("Sheet") then app:act("prices") app:act("sheet",typ) end
+        if mode:match("Price") or mode:match("Quote") then
+            if typ==7 then
+                app:act("category",7) app:act("option",2)
+                app:act("category",8)
+                for _=1,6 do app:act("option",4) end
+            end
+            if mode:match("Price") then app:act("prices") end
+        end
+        return
+    end
     if mode:match("^mix") then
         if mode=="mixMine" then app:act("buy") app:act("strip") app.fx=nil Game.finishClean(app.s) end
         app:act("guide")

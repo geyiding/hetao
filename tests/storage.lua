@@ -187,4 +187,49 @@ assert(rank.failed and not rank.busy and writeCount==n)
 ts=0
 rank:sync(false)
 assert(not rank.busy and writeCount==n and R.day(t.uid)==nil)
+-- Preserve genuine losses even when the existing remote score encoding
+-- cannot represent them. A later, representable score must still upload.
+ts=1798646399
+user=712
+clientCloud.userId=user
+offlineRead=false
+values,ints,top={},{},{}
+local test=S.open(732)
+local board=R.new(test)
+local tag=R.dailyKey(board.dayId)
+local function topup(cash)
+    local q=G.new(43)
+    test.data.run=q
+    q.adFund=1000 q.cash=cash q.opened=1
+    q.paid=math.max(0,2000-cash) q.sold=math.max(0,cash-2000)
+    assert(test:finish(board.dayId))
+    board:sync(true,"daily")
+    assert(not board.failed)
+end
+topup(490)
+assert(board:best("daily")==-1510 and board:best("total")==-1510)
+assert(not ints[tag] and not ints[R.allKey])
+topup(2381)
+assert(ints[tag]-R.offset==381 and ints[R.allKey]-R.offset==381)
+local today="d"..board.dayId
+for _,receipt in ipairs({"ready","claim-zero","another-device"}) do
+    local state=test.data.business
+    local w=state.shop[1]
+    w.value=0 w.ripe=2
+    state.bag={w}
+    test.data.tickets={[today]="ready"}
+    values[R.bookKey]={uid=test.uid,entries={[today]=receipt}}
+    assert(not G.cardPair(w) and not board:redeem(1))
+    w.reserved="claim-zero"
+    test.data.pending={day=today,token=w.reserved}
+    assert(test:commit())
+    board:sync(false)
+    assert(not board.failed and not test.data.pending and not w.reserved and not w.b)
+    local other=receipt=="another-device"
+    assert(S.cardCount(test.data)==(other and 0 or 1))
+    assert(values[R.bookKey].entries[today]==(other and receipt or "ready"))
+    local loaded=S.open(838)
+    assert(not loaded.locked and not loaded.data.pending and S.cardCount(loaded.data)==S.cardCount(test.data))
+end
+print("PASS: net score encoding, blocked zero card and legacy pending receipt recovery")
 print("PASS: isolated users, daily/all-time max, Beijing midnight, negative profit, champion catch-up, re-entry, interrupted card redemption, stale callbacks, offline")
