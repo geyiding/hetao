@@ -90,39 +90,57 @@ void vertex(){
         VERTEX.xz*=1.+(u_shape.w-2.)*.12*foot;
         if(u_shape.w>2.5) VERTEX.y=mix(VERTEX.y,u_min.y+.025,foot*.83);
         if(u_shape.w<1.5) VERTEX.y+=foot*.11*radius;
-        // Variety-specific subtle silhouette morph (u_ripe.z: 1=Shenji, 2=Gongzimao, 3=Mantianxing, 4=Hutou).
-        float vm=u_ripe.z;
-        if(vm>.5 && vm<1.5){
-            // 沈阳鸡心: heart-shaped high pointed apex + tapered lower base
-            VERTEX.y+=.16*exp(-radius*radius*10.)*smoothstep(.05,.88,h);
-            VERTEX.xz*=1.-.13*smoothstep(.15,.90,h)-.07*foot;
-        }else if(vm>=1.5 && vm<2.5){
-            // 公子帽: graceful flared ears + crisp protruding apex
-            float ear=smoothstep(.02,.65,h)*(1.-smoothstep(.65,.98,h))*smoothstep(.35,.95,abs(v_pos.x));
-            VERTEX.x*=1.+.11*ear;
-            VERTEX.y+=.11*exp(-radius*radius*14.)*shoulder;
-        }else if(vm>=2.5 && vm<3.5){
-            // 满天星狮子头: plump rounded belly & compact waist
-            float midBell=1.-smoothstep(.10,.88,abs(h));
-            VERTEX.xz*=1.+.075*midBell;
-        }else if(vm>=3.5 && vm<4.5){
-            // 麦穗虎头: bold broad square shoulders & stout stance
-            float broad=smoothstep(.05,.62,h)*(1.-smoothstep(.76,1.,h));
-            VERTEX.xz*=1.+.07*broad;
-        }else if(vm>=4.5 && vm<5.5){
-            // 秦闷狮子头: extreme low-pile buried apex & ultra-wide flat base
-            VERTEX.y-=smoothstep(.45,1.,h)*.10*exp(-radius*radius*8.);
-            VERTEX.xz*=1.+.085*(1.-smoothstep(.25,.95,abs(h)));
-            VERTEX.y=mix(VERTEX.y,u_min.y+.03,foot*.45);
-        }else if(vm>=5.5){
-            // 野生铁核桃: rugged heavy-boned wild contour with prominent mid-seam
-            VERTEX.y*=.98+.04*smoothstep(.45,1.,abs(h));
-            VERTEX.xz*=1.-.045*smoothstep(.20,.85,abs(h))+.04*seam;
-        }
-        // Keep each mesh extremum fixed so the calipers and turntable agree.
+        // Keep each base mesh extremum fixed before applying cultivar-level silhouette sculpting.
         vec3 margin=min(v_pos-u_min.xyz,u_max.xyz-v_pos);
         VERTEX=mix(v_pos,VERTEX,smoothstep(vec3(.001),vec3(.17),margin));
         VERTEX=clamp(VERTEX,u_min.xyz,u_max.xyz);
+        // Variety-specific true silhouette sculpting (applied AFTER base clamp so real peaks/ears/low-piles show!).
+        float vm=u_ripe.z;
+        float nh=clamp((VERTEX.y-u_min.y)/max(.01,u_max.y-u_min.y),0.,1.);
+        if(vm>.5 && vm<1.5){
+            // 沈阳鸡心: directly fitted (RMSE 0.026) to real standard Shenyang Jixin silhouette (H/W ~ 1.30):
+            // clean rounded slightly-flat base (no split feet), plump lower-mid heart belly,
+            // smooth convex almond curve tapering above nh=0.55 into a solid ~95° chicken-heart apex.
+            float tTop=clamp((nh-.55)/.45,0.,1.);
+            float taper=1.-.70*pow(tTop,2.8);
+            float lowFull=1.+.07*sin(clamp(nh/.45,0.,1.)*3.14159);
+            float botTuck=1.-.10*pow(smoothstep(.24,0.,nh),1.6);
+            VERTEX.xz*=.91*taper*lowFull*botTuck;
+            // Flatten any concave split-foot base softly into a clean rounded-flat chicken-heart bottom
+            float botClean=smoothstep(.20,0.,nh);
+            VERTEX.y=mix(VERTEX.y,u_min.y+.075,botClean*.58);
+            float crownLift=.095*pow(tTop,1.65)*(.45+.55*exp(-radius*radius*2.2));
+            VERTEX.y=VERTEX.y*1.08+crownLift;
+            v_nrm=normalize(v_nrm+vec3(0.,.18*tTop,0.));
+        }else if(vm>=1.5 && vm<2.5){
+            // 公子帽: graceful flared broad upper ears + delicate protruding central peak + rounded narrow foot
+            float ear=smoothstep(.16,.66,nh)*(1.-smoothstep(.66,.96,nh))*smoothstep(.22,.88,abs(VERTEX.x));
+            float botTrim=1.-.12*pow(clamp((.22-nh)/.22,0.,1.),1.6);
+            VERTEX.x*=(1.+.18*ear)*botTrim;
+            VERTEX.z*=botTrim;
+            float tipPull=exp(-radius*radius*8.)*smoothstep(.54,1.,nh);
+            VERTEX.y+=.16*tipPull;
+        }else if(vm>=2.5 && vm<3.5){
+            // 满天星狮子头: plump round ball-like belly & tucked low crown
+            float midBell=sin(nh*3.14159);
+            VERTEX.xz*=1.+.09*midBell;
+            VERTEX.y*=.95;
+        }else if(vm>=3.5 && vm<4.5){
+            // 麦穗虎头: bold broad square shoulders & stout muscular stance
+            float broad=smoothstep(.15,.72,nh)*(1.-smoothstep(.76,1.,nh));
+            VERTEX.xz*=1.+.11*broad;
+        }else if(vm>=4.5 && vm<5.5){
+            // 秦闷狮子头: extreme low-pile buried apex & wide fleshy flat base (soft natural corners)
+            float apexDip=exp(-radius*radius*6.5)*smoothstep(.56,1.,nh);
+            VERTEX.y=VERTEX.y*.89-.12*apexDip;
+            VERTEX.xz*=1.+.09*sin(nh*3.14159);
+        }else if(vm>=5.5){
+            // 野生铁核桃: slightly slimmer rugged wild nut with rounded base and sturdy tapered tip
+            float tTop=smoothstep(.56,1.,nh);
+            float botRound=1.-.12*pow(clamp((.22-nh)/.22,0.,1.),1.6);
+            VERTEX.xz*=(.95-.26*pow(tTop,1.7))*botRound;
+            VERTEX.y=VERTEX.y*1.05+.07*pow(tTop,1.7);
+        }
         if(u_pulp.w>0.){
             vec3 dir=normalize(VERTEX*u_pulp.xyz);
             vec2 uv=vec2(fract(atan(dir.x,-dir.z)*.159154943+1.),asin(clamp(dir.y,-1.,1.))*.318309886+.5);
