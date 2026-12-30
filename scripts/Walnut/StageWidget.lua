@@ -180,8 +180,7 @@ end
 local function varietyShaderParams(f)
     local v=Data.varieties[f.type or 1]
     local trans=(v and v.translucency) or .75
-    local morph=(v and v.morph) or 0
-    return Care.style(f)-1, trans, morph, f.ripe or 0
+    return Care.style(f)-1, trans, 0, f.ripe or 0
 end
 local function shell(mat,f,idx)
     mat:SetSurfaceTexture("shell_relief",Stage.relief)
@@ -211,13 +210,8 @@ local function finish(mat,w,look,motion)
     uniform(mat,"u_care",water,top,low,motion or 0)
     uniform(mat,"u_ripe",varietyShaderParams(w))
 end
--- Base aspect ratios of the 6 physical Pit1..6 meshes (so variety height/edge ratios reflect true proportions!).
-local meshPiles={.91,.84,1.02,.96,.94,1.02}
 local function pileOf(f)
-    if f.shortRib or (f.ribs or 2)>2 then return .95 end
-    local v=Data.varieties[f.type or 1]
-    local m=(v and v.mesh) or math.min(6,math.max(1,f.type or 1))
-    return meshPiles[m] or .95
+    return (f.shortRib or (f.ribs or 2)>2) and .95 or Data.varieties[f.type].pile
 end
 -- Approximate support of the oriented shell on the mat. The model origin
 -- varies by cultivar and the base is usually flatter than the crown.
@@ -272,10 +266,7 @@ local function pose(o,f,x,y,r,yaw,tilt,kind,time,sweep,patina,spin)
         local k=.714+.206*unveil
         local shape=f.height/f.edge
         local pile=pileOf(f)
-        local vInfo=Data.varieties[f.type or 1]
-        local morph=(vInfo and vInfo.morph) or 0
-        local tallFit=(morph==1 or morph==2 or morph==6) and .82 or 1
-        local height=.89*tallFit/(pile+.059)
+        local height=.89/(pile+.059)
         local natural=.92*shape/(f.form*(pile+.025))
         local py,pz=height+(natural-height)*unveil,k*f.belly/f.edge*1.045
         o.pit.scale=Vector3(k,py,pz)

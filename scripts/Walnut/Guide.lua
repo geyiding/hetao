@@ -59,9 +59,7 @@ local function build(m)
         if m.variety==s.type and p[i]==m.initial[i] and p[8]==m.initial[8] then return s[key] end
         return round(w.edge*ratios[p[i]])
     end
-    local vInfo=Data.varieties[m.variety]
-    local hiRatio=(vInfo and vInfo.pile and vInfo.pile>1.05) and vInfo.pile or 1.015
-    w.height=dim(4,"height",{hiRatio,.93,.83})
+    w.height=dim(4,"height",{1.015,.93,.83})
     w.belly=dim(5,"belly",{.915,.96,1.00})
     Shape.set(w)
     m.tags,m.value=Shape.read(w)

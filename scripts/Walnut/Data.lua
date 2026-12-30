@@ -11,13 +11,13 @@ D.varieties = {
     {name="老树四座楼", short="四座楼",   origin="河北涞水",   price=286, edge=42.8, pile=.91, risk=.27, mesh=4, morph=0, patinaStyle=3, translucency=.76, patinaDays=6,  patinaBonus=1.75, patinaDesc="油性足挂瓷快，走沉稳玛瑙枣红", note="看底座舒不舒展，大尺寸好找买家"},
     {name="南疆石狮子头",short="南疆石",  origin="河北涿鹿",   price=460, edge=42.0, pile=.92, risk=.36, mesh=5, morph=0, patinaStyle=3, translucency=1.00, patinaDays=10, patinaBonus=2.00, patinaDesc="慢工出奇迹，盘透呈玻璃底玛瑙枣红", note="骨质瓷实才压手，防厚皮和阴皮"},
     {name="深山马老四", short="马老四",   origin="燕山深处",   price=738, edge=42.6, pile=.98, risk=.44, mesh=6, morph=0, patinaStyle=4, translucency=.58, patinaDays=9,  patinaBonus=1.85, patinaDesc="野果油重，走沉香紫檀老棕包浆", note="鼓棱多出异形，野果暗伤也多"},
-    -- Newly expanded popular market varieties (7..10):
-    {name="沈阳鸡心",   short="沈鸡",     origin="辽宁沈阳",   price=152, edge=38.5, pile=1.15,risk=.22, mesh=5, morph=1, patinaStyle=2, translucency=.88, patinaDays=3,  patinaBonus=1.65, patinaDesc="心形高尖，3天速出玻璃底牛津红", note="直播间热款，高尖饱满易红透"},
-    {name="满天星狮子头",short="满天星",  origin="河北涞水",   price=235, edge=41.8, pile=.86, risk=.24, mesh=1, morph=3, patinaStyle=1, translucency=.75, patinaDays=5,  patinaBonus=1.68, patinaDesc="细密星纹，走凝脂鸡油黄老蜜蜡", note="圆肚矮桩配细密星纹，手感极佳"},
-    {name="麦穗虎头",   short="麦穗虎头", origin="北京平谷",   price=355, edge=42.5, pile=.93, risk=.30, mesh=4, morph=4, patinaStyle=3, translucency=.70, patinaDays=7,  patinaBonus=1.80, patinaDesc="四大名核之一，粗筋厚瓷玛瑙枣红", note="纹路如饱满麦穗，宽肩厚实大气"},
-    {name="公子帽",     short="公子帽",   origin="天津蓟州",   price=410, edge=42.9, pile=.98, risk=.32, mesh=3, morph=2, patinaStyle=2, translucency=.92, patinaDays=8,  patinaBonus=1.90, patinaDesc="四大名核之一，大耳薄边玻璃底牛津红", note="飘逸大耳出尖俏丽，玻璃底极品"},
-    {name="秦闷狮子头", short="秦闷",     origin="河北秦皇岛", price=320, edge=42.2, pile=.81, risk=.25, mesh=2, morph=5, patinaStyle=2, translucency=.86, patinaDays=5,  patinaBonus=1.82, patinaDesc="极致矮桩闷尖，易出玻璃底牛津红", note="直播间顶流，矮桩大肚闷尖讨喜"},
-    {name="野生铁核桃", short="铁核",     origin="西南深山",   price=95,  edge=39.2, pile=.94, risk=.34, mesh=6, morph=6, patinaStyle=4, translucency=.62, patinaDays=11, patinaBonus=1.95, patinaDesc="硬骨压手耐盘，久盘呈厚瓷紫檀老棕", note="野果多出三棱四棱，耐盘抗裂"},
+    -- Newly expanded popular market varieties (7..12; reuse existing high-res Pit meshes without shader distortion):
+    {name="沈阳鸡心",   short="沈鸡",     origin="辽宁沈阳",   price=152, edge=39.5, pile=1.02,risk=.22, mesh=3, morph=0, patinaStyle=2, translucency=.88, patinaDays=3,  patinaBonus=1.65, patinaDesc="心形高尖，3天速出玻璃底牛津红", note="直播间热款，高尖饱满易红透"},
+    {name="满天星狮子头",short="满天星",  origin="河北涞水",   price=235, edge=41.8, pile=.86, risk=.24, mesh=1, morph=0, patinaStyle=1, translucency=.75, patinaDays=5,  patinaBonus=1.68, patinaDesc="细密星纹，走凝脂鸡油黄老蜜蜡", note="圆肚矮桩配细密星纹，手感极佳"},
+    {name="麦穗虎头",   short="麦穗虎头", origin="北京平谷",   price=355, edge=42.5, pile=.93, risk=.30, mesh=4, morph=0, patinaStyle=3, translucency=.70, patinaDays=7,  patinaBonus=1.80, patinaDesc="四大名核之一，粗筋厚瓷玛瑙枣红", note="纹路如饱满麦穗，宽肩厚实大气"},
+    {name="公子帽",     short="公子帽",   origin="天津蓟州",   price=410, edge=42.9, pile=.98, risk=.32, mesh=3, morph=0, patinaStyle=2, translucency=.92, patinaDays=8,  patinaBonus=1.90, patinaDesc="四大名核之一，大耳薄边玻璃底牛津红", note="飘逸大耳出尖俏丽，玻璃底极品"},
+    {name="秦闷狮子头", short="秦闷",     origin="河北秦皇岛", price=320, edge=42.2, pile=.84, risk=.25, mesh=2, morph=0, patinaStyle=2, translucency=.86, patinaDays=5,  patinaBonus=1.82, patinaDesc="极致矮桩闷尖，易出玻璃底牛津红", note="直播间顶流，矮桩大肚闷尖讨喜"},
+    {name="野生铁核桃", short="铁核",     origin="西南深山",   price=95,  edge=39.2, pile=.94, risk=.34, mesh=6, morph=0, patinaStyle=4, translucency=.62, patinaDays=11, patinaBonus=1.95, patinaDesc="硬骨压手耐盘，久盘呈厚瓷紫檀老棕", note="野果多出三棱四棱，耐盘抗裂"},
 }
 D.tierPools={
     {1, 2, 7, 12},      -- Band 1: 白狮子、磨盘、沈鸡、铁核
