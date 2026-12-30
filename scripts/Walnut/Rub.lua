@@ -1,17 +1,24 @@
--- Object-space skin depth. The rows use printable bytes so cjson can store them
--- without float arrays or an extra binary codec. Longitude wraps, poles are shared.
+-- Object-space skin depth & strict zero-leak live appraisal engine.
+-- The rows use printable bytes so cjson can store them without float arrays.
+-- Live offers use the exact same 10-factor tariff as Shape.lua, reading ONLY
+-- traits from already-exposed anatomy and never peeking at unexposed defects,
+-- unverified ribs or final w.value.
 local D=require("Walnut/Data")
+local Shape=require("Walnut/Shape")
 local R={W=144,H=72}
 local W,H=R.W,R.H
 local floor,min,max,abs=math.floor,math.min,math.max,math.abs
 local pi,sin,cos=math.pi,math.sin,math.cos
 local sx,sz,sy,ring={},{},{},{}
-local total=0
+local total,backTotal=0,0
 for i=0,W-1 do sx[i]=sin(i*2*pi/W) sz[i]=-cos(i*2*pi/W) end
 for j=0,H do
     local lat=(j/H-.5)*pi
     sy[j],ring[j]=sin(lat),cos(lat)
     total=total+W*ring[j]
+    for i=0,W-1 do
+        if sz[i]*ring[j]>.25 then backTotal=backTotal+ring[j] end
+    end
 end
 local empty=string.rep("0",W)
 local function cleanMap(r,legacy)
@@ -24,41 +31,197 @@ local function cleanMap(r,legacy)
         else r.clean[j]=empty end
     end
 end
+-- Compute how much of the back hemisphere (z > 0.25) has been rubbed open,
+-- purely from r.rows — never touching w.defect.
+local function backCoverage(r)
+    if not r or not r.rows or backTotal<=0 then return 0 end
+    local cov=0
+    for j=0,H do
+        local row=r.rows[j+1]
+        local rj=ring[j]
+        for i=0,W-1 do
+            if sz[i]*rj>.25 and row:byte(i+1)>=93 then
+                cov=cov+rj
+            end
+        end
+    end
+    return min(1,cov/backTotal)
+end
+-- Strict zero-peek live appraisal built directly on Shape.traits(w).
+-- Hidden traits use public husk priors until their anatomical zone is exposed.
 local function quote(w,r)
     local seen=r.seen
-    local gain=0
-    if seen.ls or seen.rs then gain=gain+(w.height/w.edge<.9 and .105 or -.055) end
-    if seen.ls and seen.rs then gain=gain+.035 end
-    if seen.left or seen.right then gain=gain+(w.belly/w.edge>.95 and .09 or -.075) end
-    if seen.left and seen.right then gain=gain+.04 end
-    if seen.base then gain=gain+(w.edge>=44 and .18 or -.04) end
-    if seen.front then gain=gain+(w.ribs>2 and .20 or .055) end
-    if seen.back then gain=gain+.05 end
-    local p=w.cost
-    local base=seen.tip and w.bid or .66*p+.34*w.bid
-    local price=base+p*gain
-    if seen.tip and w.defect==3 then price=min(price,w.bid*.86,.87*w.value+.09*p) end
-    if seen.half then price=min(price,.85*w.value+.12*p,p*.83) end
-    if seen.bad then price=min(price,w.value*.94+.027*p) end
-    -- Rubbing the husk reveals most of the walnut's shape, ribs and major faults.
-    -- Brushing clears the pulp in the furrows to converge the last precision margin.
-    local area=min(1,(r.area or 0)/.87)
-    local clean=min(1,(r.cleanArea or 0)/.87)
-    local a=min(1,area*.85+clean*.15)
-    local est=price*(1-a)+w.value*a
-    local clarity=(r.area or 0)>.001 and min(1,(r.cleanArea or 0)/max(.04,(r.area or 0)*.75)) or 0
-    local fog=.92+.08*clarity
-    return max(1,floor(est*fog+.5))
+    local tags=Shape.traits(w)
+    -- tags order from Shape.traits:
+    -- 1:rib 2:frame 3:grain 4:pile 5:belly 6:tip 7:base 8:edgePrice 9:flaw 10:thickness
+
+    -- 1) Base edge width price:
+    -- Before base or both cheeks (or >=45% shell) are exposed, estimate inner
+    -- edge ONLY from visible husk diameter & visible skin firmness (no peeking!).
+    local edgeKnown=seen.base or (seen.left and seen.right) or (r.area or 0)>=.45
+    local thickCue=(w.skin=="果皮发硬")
+    local edgePrice
+    if edgeKnown then
+        edgePrice=tags[8].k
+    else
+        local peelDeduct=thickCue and 14.8 or 12.2
+        local estEdge=max(34,min(51,(w.outer or 53)-peelDeduct))
+        local estBase=floor(90*1.31^(estEdge-40)+.5)
+        -- Single cheek or shoulder gives partial size read, still blending with husk prior
+        local partial=(seen.left or seen.right or seen.front) and .35 or 0
+        edgePrice=estBase*(1-partial)+tags[8].k*partial
+    end
+
+    -- 2) Rib count & through-to-base verification (the make-or-break factor!):
+    -- Seeing 3/4 ribs at the tip/front creates suspense (could still stop short at half rib).
+    -- Opening the BASE confirms through-to-base (x3.2 / x12 / x6 / x32) or exposes two-and-a-half (x0.8)!
+    local ribK=1.0
+    local tipRibs=D.tipRibs(w)
+    if seen.half then
+        ribK=Shape.rib[2].k -- 0.8: confirmed broken third rib (massive drop!)
+    elseif seen.base then
+        -- Base completely confirms true rib symmetry & through-to-base status
+        ribK=tags[1].k
+    elseif seen.tip or seen.front then
+        if tipRibs==3 then
+            -- Suspense premium: looks like 3 ribs from top/front, base still unverified
+            ribK=3.0
+        elseif tipRibs==4 then
+            ribK=7.0
+        else
+            ribK=1.0
+        end
+    end
+
+    -- 3) Frame symmetry (偏肩 0.63 / 平肩 1.0 / 板正 1.65; unbiased prior ~1.06)
+    local frameK=1.06
+    if (seen.ls and seen.rs) or (seen.tip and seen.base) then
+        frameK=tags[2].k
+    elseif seen.ls or seen.rs then
+        frameK=1.06+(tags[2].k-1.06)*.55
+    end
+
+    -- 4) Surface grain (密细 0.88 / 流水 1.05 / 疙瘩 1.12 / 大粗筋 1.75; prior ~1.18)
+    local grainK=1.18
+    if seen.left or seen.right or seen.front or seen.back then
+        grainK=tags[3].k
+    end
+
+    -- 5) Pile height ratio (高桩 0.86 / 中桩 1.0 / 矮桩 1.42; prior ~1.07)
+    local pileK=1.07
+    if (seen.tip and seen.base) or (seen.ls and seen.rs) or (seen.left and seen.right) then
+        pileK=tags[4].k
+    elseif seen.ls or seen.rs or seen.base then
+        pileK=1.07+(tags[4].k-1.07)*.55
+    end
+
+    -- 6) Belly fullness (瘪肚 0.73 / 饱肚 1.08 / 圆肚 1.51; prior ~1.08)
+    local bellyK=1.08
+    if seen.left and seen.right then
+        bellyK=tags[5].k
+    elseif seen.left or seen.right then
+        bellyK=1.08+(tags[5].k-1.08)*.55
+    end
+
+    -- 7) Tip shape (高尖 0.88 / 圆尖 1.0 / 闷尖 1.38; prior ~1.06)
+    local tipK=seen.tip and tags[6].k or 1.06
+
+    -- 8) Base shape (圆底 0.88 / 凹底 1.0 / 大平底 1.31; prior ~1.05)
+    local baseK=seen.base and tags[7].k or 1.05
+
+    -- 9) Seam thickness (薄棱 0.96 / 中棱 1.0 / 厚棱 1.06 / 厚薄不均 0.90)
+    local thickK=(seen.front or seen.base) and tags[10].k or 1.0
+
+    -- 10) Defects & strict zero-peek back-side risk discount:
+    -- Yellow tip (defect==3) lives at the tip; back defects (1,2,4) live on the back.
+    local tipFlawK=1.0
+    if seen.tip then
+        tipFlawK=(w.defect==3) and Shape.flaw[4].k or 1.0
+    else
+        tipFlawK=.97
+    end
+
+    local backFlawK
+    if seen.bad then
+        -- Fatal back defect actually uncovered: immediate crash (0.16 / 0.10 / 0.065)!
+        backFlawK=(w.defect==1 or w.defect==2 or w.defect==4) and tags[9].k or 1.0
+    else
+        -- NEVER read w.defect here! Discount purely from visible husk spots & back coverage.
+        local backCov=r.backCov or backCoverage(r)
+        local baseRisk=(w.spots and w.spots>.8) and .62 or .74
+        local cleared=min(1,backCov/.82)
+        -- As back is rubbed clean with no bad finding, risk discount lifts smoothly to 1.0!
+        backFlawK=baseRisk+(1.0-baseRisk)*cleared
+    end
+
+    local raw=edgePrice*ribK*frameK*grainK*pileK*bellyK*tipK*baseK*thickK*tipFlawK*backFlawK
+
+    -- Market stall event bonuses (only applied on publicly visible/discovered facts)
+    local ev=w.stallEvent
+    if ev==5 then raw=raw*1.12 end
+    if ev==4 and edgeKnown and w.edge>=45 and not seen.bad and not (seen.tip and w.defect==3) then
+        raw=raw*1.15
+    end
+
+    -- Dealer uncertainty spread shrinks to zero as the walnut is uncovered,
+    -- preventing blind tip-flip arbitrage while keeping sharp swings on real clues.
+    local area=r.area or 0
+    local clean=r.cleanArea or 0
+    local dealerSpread=.92+.08*min(1,area/.75)
+    -- Pulp clarity factor: rubbing already gets ~90% accuracy; brushing clears
+    -- furrow pulp to converge the final 10% cleanly to exact w.value at full clear.
+    local clarity=area>.001 and min(1,clean/max(.05,area*.78)) or 0
+    local fog=.90+.10*clarity
+    local result=max(1,floor(raw*dealerSpread*fog+.5))
+
+    -- When completely rubbed & brushed clean (all zones exposed, back clear or seen),
+    -- ensure exact convergence to w.value so there is no rounding drift.
+    local fullyRevealed=area>=.94 and clean>=.90 and seen.tip and seen.base and seen.ls and seen.rs
+        and seen.left and seen.right and seen.front and seen.back
+        and (seen.bad or (w.defect~=1 and w.defect~=2 and w.defect~=4))
+    if fullyRevealed and ev~=4 and ev~=5 then
+        result=w.value
+    end
+    return result
+end
+local function tipLabel(w)
+    local _,_,tipCode=Shape.codes(w)
+    local tipName=Shape.tip[tipCode].name
+    local tr=D.tipRibs(w)
+    if w.defect==3 then
+        local rtxt=tr>2 and (tr==4 and "四道棱" or "三道棱") or "两道棱"
+        return rtxt.."·黄尖("..tipName..")"
+    end
+    if tr==4 then return "尖现四道棱("..tipName..")，待验通底" end
+    if tr==3 then return "尖现三道棱("..tipName..")，待验通底" end
+    return tipName.."·两道主棱，尖色匀净"
+end
+local function baseLabel(w)
+    local ribCode,_,_,baseCode=Shape.codes(w)
+    local bName=Shape.base[baseCode].name
+    if w.shortRib then
+        return "底脐只见两棱！坐实两棱半"
+    end
+    if w.ribs>=3 then
+        return Shape.rib[ribCode].name.."通底！"..bName
+    end
+    local edgeDiff=w.edge-((w.outer or 53)-12.2)
+    if edgeDiff<=-2.2 then
+        return "厚皮小核("..string.format("%.1fmm",w.edge)..")·"..bName
+    elseif edgeDiff>=2.0 or w.edge>=45 then
+        return "薄皮大边("..string.format("%.1fmm",w.edge)..")·"..bName
+    end
+    return bName.." · 实边"..string.format("%.1fmm",w.edge)
 end
 local function blank(w,tip)
-    local r={rows={},events={},seen={},area=0,offer=tip and w.bid or w.cost,rev=0,cap=tip or false}
+    local r={rows={},events={},seen={},area=0,offer=w.cost,rev=0,cap=tip or false,backCov=0}
     for j=1,H+1 do r.rows[j]=empty end
     cleanMap(r,tip)
     if tip then
         r.seen.tip=true
         r.area=.048
         r.offer=quote(w,r)
-        r.events[1]={label=D.tipClue(w),delta=r.offer-w.cost,key="tip"}
+        r.events[1]={label=tipLabel(w),delta=r.offer-w.cost,key="tip"}
     end
     w.rub=r
     return r
@@ -67,9 +230,10 @@ function R.quickTip(w)
     local r=w.rub or blank(w,false)
     cleanMap(r,false)
     r.cap,r.rotation,r.area=true,nil,max(r.area or 0,.048)
+    r.backCov=backCoverage(r)
     r.seen.tip=true
     r.offer=quote(w,r)
-    r.events={{key="tip",label=D.tipClue(w),delta=r.offer-w.cost}}
+    r.events={{key="tip",label=tipLabel(w),delta=r.offer-w.cost}}
 end
 function R.expose(w,wasTip)
     local r=w.rub or blank(w,wasTip)
@@ -147,33 +311,64 @@ function R.valid(r)
 end
 -- Only findings in a freshly exposed area may affect the dealer's offer.
 local function finding(w,x,y,z)
-    if y>.974 then return "tip",D.tipClue(w) end
-    if w.defect==1 and .27*z+.17*x-.15*y>.264 then return "bad","阴皮吃进纹沟" end
-    if w.defect==2 and z>.5 and abs(x-.23-.12*sin(y*5))<.12 then return "bad","背面露出暗裂" end
-    if w.defect==4 and z>.65 and (x-.34)^2+(y-.14)^2<.023 then return "bad","见虫眼，壳已受损" end
-    if w.shortRib and z<-.82 and abs(x)<.14 and y<.39 and y>-.1 then return "half","第三道棱断在半腰" end
-    if y<-.81 then return "base",w.edge>=44 and "底座宽，边量足" or "底座收得紧" end
-    if y>.46 then return x<0 and "ls" or "rs",w.height/w.edge<.90 and "肩饱满，桩偏矮" or "肩线偏高" end
-    if abs(x)<.26 and z<0 then return "front",w.ribs>2 and "主棱延伸到腰" or "正面主棱显露" end
-    if z>.65 then return "back","背面纹路显露" end
-    return x<0 and "left" or "right",(x<0 and "左肚" or "右肚").." · "..D.patterns[w.pattern]
+    if y>.965 then return "tip",tipLabel(w) end
+    if w.defect==1 and .27*z+.17*x-.15*y>.264 then return "bad","背面现大阴皮！" end
+    if w.defect==2 and z>.5 and abs(x-.23-.12*sin(y*5))<.13 then return "bad","背面现贯穿暗裂！" end
+    if w.defect==4 and z>.62 and (x-.34)^2+(y-.14)^2<.032 then return "bad","背面现虫眼蛀孔！" end
+    if w.shortRib and z<-.82 and abs(x)<.15 and y<.39 and y>-.15 then return "half","第三道棱断在半腰！" end
+    if y<-.78 then
+        if w.shortRib then return "base","底脐只见两棱！坐实两棱半" end
+        return "base",baseLabel(w)
+    end
+    if y>.46 then
+        local _,fCode=Shape.codes(w)
+        local fName=Shape.frame[fCode].name
+        local pName=w.height/w.edge<.89 and "矮桩" or w.height/w.edge>.97 and "高桩" or "中桩"
+        return x<0 and "ls" or "rs",fName.." · "..pName
+    end
+    if abs(x)<.26 and z<0 then
+        local et=Shape.edgeTrait(w).name
+        local tr=D.tipRibs(w)
+        if tr>2 then return "front",et.." · 正面显多棱" end
+        return "front",et.." · "..D.patterns[w.pattern]
+    end
+    if z>.55 then return "back","背面暂未见伤，风险略降" end
+    local bName=w.belly/w.edge>=.98 and "圆肚" or w.belly/w.edge>=.94 and "饱肚" or "瘪肚"
+    return x<0 and "left" or "right",bName.." · "..D.patterns[w.pattern]
 end
 local function record(w,r,key,label)
     local previous=r.offer
     local first=key and not r.seen[key] or false
+    if key=="base" and w.shortRib then
+        r.seen.half=true
+    end
     if first and (key=="ls" or key=="rs") then
-        if r.seen.ls or r.seen.rs then label="两肩高低相称"
-        else label=(key=="ls" and "左肩" or "右肩")..(w.height/w.edge<.9 and "丰满，桩矮" or "偏高") end
+        local _,fCode=Shape.codes(w)
+        local fName=Shape.frame[fCode].name
+        local pName=w.height/w.edge<.89 and "矮桩" or w.height/w.edge>.97 and "高桩" or "中桩"
+        if r.seen.ls or r.seen.rs then
+            label="双肩齐出 · "..fName.."("..pName..")"
+        else
+            label=(key=="ls" and "左肩" or "右肩").." · "..fName.."("..pName..")"
+        end
+    elseif first and key=="back" and r.seen.bad then
+        label="背面其余纹路显露"
     elseif first and (key=="left" or key=="right") then
-        if r.seen.left or r.seen.right then label="两肚纹路相合"
-        else label=(w.belly/w.edge>.95 and "肚饱满" or "肚偏窄").." · "..D.patterns[w.pattern] end
+        local bName=w.belly/w.edge>=.98 and "圆肚" or w.belly/w.edge>=.94 and "饱肚" or "瘪肚"
+        if r.seen.left or r.seen.right then
+            label="两肚见全 · "..bName.." "..string.format("%.1fmm",w.edge)
+        else
+            label=bName.." · "..D.patterns[w.pattern]
+        end
     end
     if key then r.seen[key]=true end
+    r.backCov=backCoverage(r)
     r.offer=quote(w,r)
     local delta=r.offer-previous
     local list=r.events
-    if delta==0 and #list>0 then return false end
+    if delta==0 and #list>0 and not first then return false end
     if not key then
+        if delta==0 then return false end
         if list[1] and list[1].key=="clarity" then
             list[1].delta=list[1].delta+delta
         else
@@ -182,8 +377,10 @@ local function record(w,r,key,label)
         end
         return true
     end
+    if delta==0 and not first then return false end
     if list[1] and (not first or list[1].key==key) then
         list[1].delta=list[1].delta+delta
+        if first and label then list[1].label=label end
     else
         table.insert(list,1,{key=key,label=label,delta=delta})
         list[4]=nil
@@ -247,13 +444,12 @@ function R.stamp(s,x,y,z,radius,depth,brushing,pass)
     local range=cos(radius*.56)-outer
     local added,changed,effort=0,false,0
     local key,label,priority,damage,half
-    local scores={bad=6,half=5,tip=4,front=3,base=2}
+    local scores={bad=7,half=6,base=5,tip=4,front=3,back=2}
     local lipCols
     for j=low,high do
         local prev=target[j+1]
         local row
         local cap=r.cap and sy[j]>.89
-        -- Restrict longitude to the arc under the brush, including seam wrap.
         local span=ring[j]*horizontal
         local first,last=0,W-1
         if span>1e-7 then
@@ -293,7 +489,7 @@ function R.stamp(s,x,y,z,radius,depth,brushing,pass)
                             added=added+ring[j]
                             if not full then
                                 local k,v=finding(w,sx[i]*ring[j],sy[j],sz[i]*ring[j])
-                                local rank=(scores[k] or 1)+(r.seen[k] and 0 or 8)+dot*.5
+                                local rank=(scores[k] or 1)+(r.seen[k] and 0 or 10)+dot*.5
                                 if not priority or rank>priority then key,label,priority=k,v,rank end
                                 if k=="bad" then damage=v elseif k=="half" then half=v end
                             end
