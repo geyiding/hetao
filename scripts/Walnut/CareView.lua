@@ -41,14 +41,14 @@ local function tip(b,st)
         return "先阴干再盘","点下方「快进阴干」，立即体验渐变包浆"
     end
     if b.stage==5 then
-        return st.finish.." · 满包浆","拖动旋转赏玩，或切换下方色系看不同玉化效果"
+        return C.termTitle(b.w),"拖动赏玩玻璃底瓷光，或切换下方色系体验不同皮色"
     end
     if b.autoRub then
-        return "舒缓慢盘中","正在慢慢走色挂瓷，也可直接划动核桃加速"
+        return "舒缓慢盘 · "..st.name,"正在慢慢走色挂瓷，也可直接划动核桃加速"
     end
     if b.stage==2 then return "划动开始盘玩","单指在核桃上来回揉搓，或点「自动慢盘」看它渐变" end
-    if b.stage==3 then return "正在走色变润","继续揉搓或开启自动慢盘，色泽正逐渐沉淀" end
-    return "挂瓷渐玉化","瓷光已现！再盘片刻便成温润大包浆"
+    if b.stage==3 then return C.termTitle(b.w),"继续揉搓或放仓库自然养色，皮色正逐渐沉淀" end
+    return C.termTitle(b.w),"瓷光已现！再养片刻便成温润大包浆"
 end
 
 return function(app)
@@ -89,8 +89,8 @@ return function(app)
 
     -- 4 Wenwan patina finish selector (live switches shader palette!).
     local styleY=headY+(compact and 44 or 52)
-    local swW=84
-    local swGap=8
+    local swW=88
+    local swGap=6
     local sx0=math.floor((390-(swW*4+swGap*3))*.5)
     for i,item in ipairs(C.styles) do
         local x=sx0+(i-1)*(swW+swGap)
@@ -98,9 +98,9 @@ return function(app)
         P.fill(x,styleY,swW,32,active and 0x3D2512 or 0x1E140D,240,7)
         P.polygon({x+5,styleY,x+swW-5,styleY,x+swW,styleY+5,x+swW,styleY+27,x+swW-5,styleY+32,x+5,styleY+32,x,styleY+27,x,styleY+5},
             active and gold or 0x7A5E42,235,active and 1.7 or 1.0)
-        P.circle(x+14,styleY+16,6,item.swatch)
-        P.circle(x+14,styleY+16,6,0xFFE6B0,170,.7)
-        text(x+50,styleY+16,item.name,12.5,active and 0xFFF2C2 or soft,nil,"bold",56)
+        P.circle(x+12,styleY+16,5.5,item.swatch)
+        P.circle(x+12,styleY+16,5.5,0xFFE6B0,170,.7)
+        text(x+52,styleY+16,item.name,11.5,active and 0xFFF2C2 or soft,nil,"bold",64)
         P.hit("patinaStyle"..i,x,styleY,swW,32,"patinaStyle",i)
     end
 

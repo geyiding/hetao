@@ -4,27 +4,31 @@ local C={AIR=180,BASE=100,MAX=1000}
 local min,max,floor=math.min,math.max,math.floor
 C.stages={"新剥","白茬","走色","挂瓷","包浆"}
 
--- 4 authentic Wenwan patina finishes.
+-- 4 authentic Wenwan patina finishes using real collector terminology.
 C.styles={
     {
-        id=1, name="蜜蜡黄", tag="干手慢盘 · 鸡油蜜蜡", finish="蜜蜡温润",
-        swatch=0xD89B38,
-        beads={0xD5A258, 0xE6C68C, 0xDDA244, 0xC98526, 0xA86819},
+        id=1, name="鸡油黄", tag="干手慢盘 · 姜黄蜜蜡", finish="鸡油黄 · 老蜜蜡",
+        glassFinish="玻璃底 · 鸡油黄",
+        swatch=0xE0A83B,
+        beads={0xD5A258, 0xE6C68C, 0xE3B04A, 0xD19228, 0xB37218},
     },
     {
-        id=2, name="琥珀橘", tag="文盘玉化 · 冰糖琥珀", finish="琥珀透亮",
-        swatch=0xD9722E,
-        beads={0xD39246, 0xE4BE82, 0xD88336, 0xC66020, 0xA34214},
+        id=2, name="牛津红", tag="文盘通透 · 樱桃牛津红", finish="牛津红 · 润透包浆",
+        glassFinish="玻璃底 · 牛津红",
+        swatch=0xD4502A,
+        beads={0xD39246, 0xE4BE82, 0xDA7432, 0xC84D24, 0xA8321A},
     },
     {
-        id=3, name="玛瑙红", tag="武盘上色 · 温润玛瑙", finish="玛瑙玉化",
-        swatch=0xB84426,
-        beads={0xCA7C38, 0xE3BC80, 0xC66A32, 0xAF4823, 0x8C2C18},
+        id=3, name="玛瑙枣红", tag="武盘厚瓷 · 老玛瑙枣红", finish="玛瑙枣红 · 厚瓷玉化",
+        glassFinish="玻璃底 · 玛瑙枣红",
+        swatch=0xA63322,
+        beads={0xCA7C38, 0xE3BC80, 0xBE5E2E, 0x9F381F, 0x7A1E15},
     },
     {
-        id=4, name="紫金棕", tag="古法沉香 · 紫檀老棕", finish="紫金古韵",
-        swatch=0x8B5634,
-        beads={0xBA8B54, 0xDEC08E, 0xA97542, 0x86532D, 0x62391E},
+        id=4, name="紫檀老棕", tag="古法沉香 · 乌紫老包浆", finish="紫檀老棕 · 沉香古韵",
+        glassFinish="老紫檀 · 玉润包浆",
+        swatch=0x7F4834,
+        beads={0xBA8B54, 0xDEC08E, 0x9F6B40, 0x7A472D, 0x562B20},
     },
 }
 
@@ -121,9 +125,33 @@ function C.stage(w,now)
     return 2
 end
 
+function C.termTitle(w,now)
+    local f=w.a or w
+    local st=C.styleInfo(f)
+    local v=C.variety(f)
+    local highGlass=(v and (v.translucency or 0)>=.85)
+    local sg=C.stage(f,now)
+    if sg==5 then
+        return highGlass and st.glassFinish or st.finish
+    elseif sg==4 then
+        return (highGlass and "玻璃底初现 · " or "挂瓷起光 · ")..st.name
+    elseif sg==3 then
+        return "走色打底 · "..st.name
+    end
+    return C.stages[sg]
+end
+
 function C.label(w,now)
     local a=C.stage(w.a or w,now)
     if w.b and a~=C.stage(w.b,now) then return "盘色不同" end
+    if a==5 then
+        local f=w.a or w
+        local v=C.variety(f)
+        local st=C.styleInfo(f)
+        return ((v and (v.translucency or 0)>=.85) and "玻璃底" or "")..st.name
+    elseif a==4 then
+        return "挂瓷·"..C.styleInfo(w.a or w).name
+    end
     return C.stages[a]
 end
 

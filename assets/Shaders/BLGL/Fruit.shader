@@ -255,26 +255,30 @@ void fragment(){
             glazed*=.12;
         }
         // 4 authentic Wenwan patina palettes selected via u_ripe.x:
-        // 0 = Honey Amber (蜜蜡黄), 1 = Glazed Tangerine (琥珀橘),
-        // 2 = Warm Agate Brown-Red (玛瑙红), 3 = Aged Bronze-Walnut (紫金棕)
+        // 0 = 鸡油黄 (Chicken-oil Honey Yellow), 1 = 牛津红 (Translucent Oxblood/Tendon Red),
+        // 2 = 玛瑙枣红 (Agate Jujube Red / Glass Base), 3 = 紫檀老棕 (Aged Rosewood/Agarwood Brown)
         float st=u_ripe.x;
         vec3 s1Lo,s1Hi,s2Lo,s2Hi,s3Lo,s3Hi;
         if(st<.5){
-            s1Lo=vec3(.34,.15,.035); s1Hi=vec3(.92,.56,.15);
-            s2Lo=vec3(.29,.11,.020); s2Hi=vec3(.86,.44,.085);
-            s3Lo=vec3(.22,.075,.012); s3Hi=vec3(.76,.33,.055);
+            // 鸡油黄：温润姜黄 → 鸡油老蜜蜡
+            s1Lo=vec3(.36,.17,.035); s1Hi=vec3(.95,.62,.16);
+            s2Lo=vec3(.31,.13,.020); s2Hi=vec3(.90,.50,.090);
+            s3Lo=vec3(.24,.088,.012); s3Hi=vec3(.82,.38,.055);
         }else if(st<1.5){
-            s1Lo=vec3(.32,.11,.026); s1Hi=vec3(.89,.42,.105);
-            s2Lo=vec3(.25,.068,.014); s2Hi=vec3(.78,.26,.050);
-            s3Lo=vec3(.18,.042,.009); s3Hi=vec3(.65,.165,.028);
+            // 牛津红：鲜活橘红 → 通透油润牛津红（红中透暖琥珀光，绝不发死黑）
+            s1Lo=vec3(.33,.11,.025); s1Hi=vec3(.92,.38,.090);
+            s2Lo=vec3(.25,.058,.015); s2Hi=vec3(.82,.22,.045);
+            s3Lo=vec3(.17,.030,.010); s3Hi=vec3(.68,.125,.028);
         }else if(st<2.5){
-            s1Lo=vec3(.28,.085,.024); s1Hi=vec3(.82,.33,.090);
-            s2Lo=vec3(.19,.040,.013); s2Hi=vec3(.64,.16,.042);
-            s3Lo=vec3(.12,.022,.009); s3Hi=vec3(.48,.085,.026);
+            // 玛瑙枣红：深沉枣褐 → 冷瓷玻璃底玛瑙枣红
+            s1Lo=vec3(.26,.075,.022); s1Hi=vec3(.78,.28,.075);
+            s2Lo=vec3(.17,.032,.012); s2Hi=vec3(.58,.12,.036);
+            s3Lo=vec3(.10,.016,.009); s3Hi=vec3(.42,.062,.024);
         }else{
-            s1Lo=vec3(.24,.095,.038); s1Hi=vec3(.70,.36,.145);
-            s2Lo=vec3(.15,.048,.020); s2Hi=vec3(.50,.20,.072);
-            s3Lo=vec3(.095,.028,.014); s3Hi=vec3(.36,.115,.042);
+            // 紫檀老棕：栗褐古铜 → 沉香老紫檀棕（微透紫红老包浆韵）
+            s1Lo=vec3(.23,.085,.040); s1Hi=vec3(.68,.33,.145);
+            s2Lo=vec3(.14,.042,.022); s2Hi=vec3(.46,.17,.074);
+            s3Lo=vec3(.085,.024,.017); s3Hi=vec3(.32,.092,.048);
         }
         c=mix(c,mix(s1Lo,s1Hi,lightness),smoothstep(.0,.32,level));
         c=mix(c,mix(s2Lo,s2Hi,lightness),smoothstep(.27,.72,level));
