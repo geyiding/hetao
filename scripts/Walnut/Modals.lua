@@ -360,6 +360,29 @@ function M.draw(app)
     elseif m=="rank" then rank(app)
     elseif m=="settings" then prefs(app)
     elseif m=="help" then help(app)
+    elseif m=="guaranteeHelp" then
+        local w=s.stock[s.selected]
+        local cur=w and D.guaranteeInfo(w)
+        local y=box(app,"摊位担保说明",438)
+        if cur then
+            P.fill(34,y+84,322,52,0x271A10,235,8)
+            text(195,y+100,"当前青皮："..cur.short,16,gold,nil,"bold",300)
+            text(195,y+122,cur.rule,13,white,nil,nil,308)
+        end
+        local rows={
+            {"保熟",jade,"剥出夹生或空壳糠籽时","卖出兜底退还八成买价"},
+            {"不保熟",red,"价格便宜约两成","夹生/糠籽风险自担，细看分量皮色"},
+            {"保三棱",gold,"高价精品担保契约","若底部未通底，全额退还买价"},
+            {"不保棱",0xFFCA7A,"外皮鼓棱但不保通底","赌通底可大赚，断棱自担"},
+        }
+        for idx,item in ipairs(rows) do
+            local ry=y+162+(idx-1)*52
+            P.fill(34,ry-12,64,26,0x241911,235,6)
+            text(66,ry+1,item[1],13.5,item[2],nil,"bold",60)
+            text(108,ry-6,item[3],13,white,"l","bold",246)
+            text(108,ry+11,item[4],12,soft,"l",nil,246)
+        end
+        btn("close",85,y+374,220,44,"明白了","jade")
     elseif m=="notes" then
         local y=box(app,"更新公告",410)
         local note=Notes.Latest()

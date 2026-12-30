@@ -507,7 +507,7 @@ function App:act(k,i)
         end
     elseif (k=="again" or k=="reset") and not s.business then
         self:fresh() cue="pick" self.lock=.32
-    elseif k=="settings" or k=="help" or k=="restart" then
+    elseif k=="settings" or k=="help" or k=="restart" or k=="guaranteeHelp" then
         self.modal=k
     elseif k=="close" then
         self.modal=(self.modal=="notes" or self.modal=="restart") and "settings" or self.modal=="cardConfirm" and "cards" or nil

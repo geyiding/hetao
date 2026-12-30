@@ -205,6 +205,65 @@ function P.icon(key,x,y,col)
     end
     nvgRestore(vg)
 end
+function P.huskTagCloud(tags,centerY,maxWidth,compact)
+    local limit=maxWidth or 364
+    local gapX=8
+    local gapY=compact and 6 or 8
+    local rows={{items={},w=0,h=0}}
+    for _,t in ipairs(tags) do
+        local w3=t.weight>=3
+        local w2=t.weight==2
+        local fs=compact
+            and (w3 and 14.5 or w2 and 12.5 or 11.0)
+            or  (w3 and 17.0 or w2 and 14.5 or 12.5)
+        local ph=compact
+            and (w3 and 26 or w2 and 23 or 20)
+            or  (w3 and 32 or w2 and 28 or 24)
+        local chars=utf8.len(t.text) or #t.text
+        local textW=chars*fs*1.02
+        local padX=w3 and 20 or 16
+        local helpW=t.help and (compact and 17 or 20) or 0
+        local pw=math.floor(textW+padX+helpW+.5)
+        local cur=rows[#rows]
+        local nextW=cur.w+(#cur.items>0 and gapX or 0)+pw
+        if #cur.items>0 and nextW>limit then
+            cur={items={},w=0,h=0}
+            rows[#rows+1]=cur
+        end
+        cur.items[#cur.items+1]={tag=t,w=pw,h=ph,fs=fs,helpW=helpW,textW=textW}
+        cur.w=cur.w+(#cur.items>1 and gapX or 0)+pw
+        if ph>cur.h then cur.h=ph end
+    end
+    local totalH=0
+    for r,row in ipairs(rows) do
+        totalH=totalH+row.h+(r>1 and gapY or 0)
+    end
+    local curY=centerY-totalH*.5
+    for _,row in ipairs(rows) do
+        local x=195-row.w*.5
+        local rowMid=curY+row.h*.5
+        for _,it in ipairs(row.items) do
+            local t=it.tag
+            local y=rowMid-it.h*.5
+            local r=math.min(8,it.h*.35)
+            P.fill(x,y,it.w,it.h,t.bg,238,r)
+            local stroke=t.weight>=3 and 1.55 or t.weight==2 and 1.2 or .95
+            P.polygon({x+r,y,x+it.w-r,y,x+it.w,y+r,x+it.w,y+it.h-r,x+it.w-r,y+it.h,x+r,y+it.h,x,y+it.h-r,x,y+r},t.bd,235,stroke)
+            local tx=t.help and (x+(it.w-it.helpW)*.5+2) or (x+it.w*.5)
+            P.text(tx,rowMid,t.text,it.fs,t.fg,nil,t.weight>=2 and "bold" or "sans",it.w-10)
+            if t.help then
+                local qx=x+it.w-(compact and 11 or 13)
+                local qr=compact and 6.5 or 7.5
+                P.circle(qx,rowMid,qr,t.bg,255)
+                P.circle(qx,rowMid,qr,t.fg,220,1.1)
+                P.text(qx,rowMid-.3,"?",compact and 9.5 or 11,t.fg,nil,"bold",12)
+                P.hit("guaranteeHelp",x-3,y-4,it.w+6,it.h+8,"guaranteeHelp")
+            end
+            x=x+it.w+gapX
+        end
+        curY=curY+row.h+gapY
+    end
+end
 function P.arrow(key,x,y,action)
     P.circle(x,y,18,0x21160F,205)
     P.circle(x,y,17,P.gold,208,1)

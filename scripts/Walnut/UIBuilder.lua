@@ -292,19 +292,12 @@ local function tabMarket(app,base,r,cy,topY,act)
     end
     marker(195,base+17,w.cost,s.selected,true)
     local v=D.varieties[w.type]
-    local gInfo=D.guaranteeInfo(w)
-    local y=topY+15
-    local titleWidth=utf8.len(v.name)*34
-    text(174,y,v.name,33,white,nil,"brush",248,255,true)
-    local sealCol=(w.guarantee==1 and 0x1D6B52) or (w.guarantee==2 and 0xA86B14) or 0xAA2E1C
-    P.seal(min(346,178+titleWidth*.46+22),y,gInfo.short,sealCol)
+    local y=topY+14
+    text(195,y,v.name,33,white,nil,"brush",310,255,true)
     local d=(act-y)/5
-    text(195,y+d*1.02,string.format("%s     %.1f mm     %d g",v.origin,w.outer,w.grams),16,gold,nil,"bold",350,255,true)
-    P.rule(y+d*1.56,300)
-    local warnSkin=(w.huskPinhole or w.huskBruise)
-    tagLine(w.clue.."  ·  "..w.skin,y+d*2.15,warnSkin and red or white)
-    local gCol=(w.guarantee==2 and gold) or (w.guarantee==1 and jade) or (w.guarantee==3 and gold) or soft
-    tagLine(gInfo.name.."："..gInfo.rule,y+d*2.98,gCol)
+    text(195,y+d*.98,string.format("%s     %.1f mm     %d g",v.origin,w.outer,w.grams),16,gold,nil,"bold",350,255,true)
+    P.rule(y+d*1.46,300)
+    P.huskTagCloud(D.huskTags(w),y+d*2.68,364,false)
     local free=not G.canBuy(s) and s.cash>=60
     if free then tagLine("余额不够买这一组，可以免费换一组",y+d*4,gold)
     elseif not G.canBuy(s) and #s.sealed>0 then tagLine("仓库里还有未开的青皮",y+d*4,jade)

@@ -49,6 +49,56 @@ local function chance(s,p) return D.rand(s)<p end
 function D.title(w) return D.varieties[w.type].name end
 function D.tipRibs(w) return w.shortRib and 3 or w.ribs end
 function D.guaranteeInfo(w) return D.guarantees[w.guarantee or 0] or D.guarantees[0] end
+local TAG_STYLES={
+    -- Tier 3 (highest price weight): largest font & vivid accent
+    ["侧面鼓棱"]={weight=3,fg=0xFFE38A,bg=0x5B370A,bd=0xF3C669},
+    ["背面见细针眼"]={weight=3,fg=0xFF8B78,bg=0x5C1B17,bd=0xE86352},
+    ["背面带暗褐淤斑"]={weight=3,fg=0xFF8B78,bg=0x5C1B17,bd=0xE86352},
+    ["明显发轻"]={weight=3,fg=0xFF9B7E,bg=0x521E18,bd=0xE46C55},
+    -- Tier 2 (significant price weight): medium font & clear tint
+    ["底宽桩矮"]={weight=2,fg=0x82E8C4,bg=0x133B33,bd=0x54B896},
+    ["果皮偏厚发硬"]={weight=2,fg=0xF2C278,bg=0x3E2A15,bd=0xC79248},
+    ["果皮发硬"]={weight=2,fg=0xF2C278,bg=0x3E2A15,bd=0xC79248},
+    ["翠绿嫩青皮"]={weight=2,fg=0xF3B97A,bg=0x422616,bd=0xCA8848},
+    ["压手"]={weight=2,fg=0x8CE3C4,bg=0x143D32,bd=0x5AB896},
+    -- Tier 1 (baseline/mild info): compact font & muted neutral
+    ["黄绿老熟皮"]={weight=1,fg=0xE4D5B7,bg=0x261E16,bd=0x857154},
+    ["两肩饱满"]={weight=1,fg=0xDCD2BE,bg=0x261E16,bd=0x7F6E56},
+    ["青皮紧实"]={weight=1,fg=0xC9C0AC,bg=0x241D16,bd=0x736652},
+    ["偏轻"]={weight=1,fg=0xDCAE8B,bg=0x2D1F18,bd=0x966D52},
+}
+local GUARANTEE_STYLES={
+    [0]={text="不保熟",weight=2,fg=0xF7A489,bg=0x4C221A,bd=0xD66E54,help=true},
+    [1]={text="保熟",weight=2,fg=0x7CE6BE,bg=0x114536,bd=0x4DC79B,help=true},
+    [2]={text="保三棱",weight=3,fg=0xFFE89E,bg=0x6E3E08,bd=0xF5C75B,help=true},
+    [3]={text="不保棱",weight=3,fg=0xFFCA7A,bg=0x5E2E0E,bd=0xE59647,help=true},
+}
+-- Build public husk tags ordered by price impact weight (zero peeking at hidden interior).
+function D.huskTags(w)
+    ---@type table[]
+    local out={}
+    local g=GUARANTEE_STYLES[w.guarantee or 0] or GUARANTEE_STYLES[0]
+    out[#out+1]={text=g.text,weight=g.weight,fg=g.fg,bg=g.bg,bd=g.bd,help=true,order=1}
+    local function push(label,ord)
+        if not label or label=="" then return end
+        local st=TAG_STYLES[label] or {weight=1,fg=0xDCD2BE,bg=0x261E16,bd=0x7F6E56}
+        out[#out+1]={text=label,weight=st.weight,fg=st.fg,bg=st.bg,bd=st.bd,help=false,order=ord}
+    end
+    local clue=w.clue or ""
+    local sep=clue:find("，")
+    if sep then
+        push(clue:sub(1,sep-1),2)
+        push(clue:sub(sep+3),3)
+    elseif clue~="" then
+        push(clue,2)
+    end
+    push(w.skin,4)
+    table.sort(out,function(a,b)
+        if a.weight~=b.weight then return a.weight>b.weight end
+        return a.order<b.order
+    end)
+    return out
+end
 function D.grade(w)
     if (w.ripe or 0)==2 then return "空壳糠籽" end
     if w.defect>0 then return D.faults[w.defect] end

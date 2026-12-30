@@ -73,10 +73,9 @@ function A.draw(app,base,act)
         btn("finalExit",16,act,358,55,"折现离场   "..P.money(G.total(s)),"lacquer","exit")
         return
     end
-    local gInfo=D.guaranteeInfo(w)
-    text(195,y+39+space*.18,D.title(w).." · "..gInfo.short,25,white,nil,"brush",355)
-    text(195,y+39+space*.45,string.format("%.1f mm   %d g   ·   %s",w.outer,w.grams,w.skin),14,(w.huskPinhole or w.huskBruise) and P.red or gold,nil,"bold",350)
-    text(195,y+39+space*.74,gInfo.rule,14,w.guarantee==2 and gold or w.guarantee==1 and P.jade or P.soft,nil,nil,355)
+    text(195,y+39+space*.15,D.title(w),24,white,nil,"brush",340)
+    text(195,y+39+space*.39,string.format("%.1f mm   ·   %d g",w.outer,w.grams),14.5,gold,nil,"bold",340)
+    P.huskTagCloud(D.huskTags(w),y+39+space*.74,364,true)
     btn("shuffle",14,act,117,54,s.rerolled and "已换过" or "换一组 25",not s.rerolled and s.cash>=85 and "dark" or "dull")
     if w.cost<=s.cash then btn("buy",142,act,233,54,"开第 "..(s.opened+1).." 颗   ¥"..P.money(w.cost),"lacquer")
     elseif G.canBuy(s) then btn("cheaper",142,act,233,54,"选能买的","jade")
