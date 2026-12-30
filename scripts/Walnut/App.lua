@@ -577,8 +577,16 @@ function App:act(k,i)
     elseif k=="settings" or k=="help" or k=="restart" or k=="guaranteeHelp" then
         self.modal=k
     elseif k=="close" then
-        self.modal=(self.modal=="notes" or self.modal=="restart") and "settings" or self.modal=="cardConfirm" and "cards" or nil
+        if self.modal=="rank" and self.rankReturn then
+            self.modal=self.rankReturn
+            self.rankReturn=nil
+        else
+            self.modal=(self.modal=="notes" or self.modal=="restart") and "settings" or self.modal=="cardConfirm" and "cards" or nil
+        end
     elseif k=="rank" or k=="daily" or k=="total" or k=="retryRank" then
+        if k=="rank" and self.modal~="rank" then
+            self.rankReturn=(self.modal=="arena" or self.modal=="catalog") and self.modal or nil
+        end
         self.boardPage=1
         self.boardTab=k=="total" and "total" or k=="retryRank" and self.boardTab or "daily"
         self.modal="rank"

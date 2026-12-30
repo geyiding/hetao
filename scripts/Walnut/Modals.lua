@@ -202,11 +202,6 @@ local function catalog(app)
                 P.fill(right-38,t+4,34,17,0x4B3316,238,4)
                 text(right-21,t+12.5,"核实",10.5,gold,nil,"bold",32)
             end
-            -- Compact value pill at bottom-right so tier & worth are clear at a glance.
-            if not slot.sealed then
-                P.fill(x+4,bot-20,sz-8,16,0x120B07,185,3)
-                text(x+sz*.5,bot-12,"¥"..P.money(w.value),10.5,tierCol,nil,"bold",sz-12)
-            end
             P.hit("catSlot"..slot.slotIndex,x,t,sz,sz,"selectCatalog",slot.slotIndex)
         end
     end

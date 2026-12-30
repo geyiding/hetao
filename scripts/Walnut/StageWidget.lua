@@ -381,12 +381,11 @@ local function drawSlots(drawers)
             cx,cy=entry.x+sz*.5,entry.y+sz*.5
         end
         local pair=w and w.b
-        local offX=pair and sz*.145 or 0
-        local offY=pair and sz*.085 or 0
-        local yShift=(entry and not entry.sealed) and -5 or 0
-        local rad=pair and sz*.195 or sz*.268
-        preview(j*2-1,w and (w.a or w),entry and entry.sealed,cx-offX,cy+yShift-offY,rad)
-        preview(j*2,pair,false,cx+offX,cy+yShift+offY,sz*.195)
+        local offX=pair and sz*.165 or 0
+        local offY=pair and sz*.105 or 0
+        local rad=pair and sz*.240 or sz*.322
+        preview(j*2-1,w and (w.a or w),entry and entry.sealed,cx-offX,cy-offY,rad)
+        preview(j*2,pair,false,cx+offX,cy+offY,sz*.240)
     end
 end
 function Stage.show(spec)
