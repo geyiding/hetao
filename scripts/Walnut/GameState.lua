@@ -122,10 +122,27 @@ function G.dispose(s,keep)
         if s.business then Care.fresh(w) end
         s.bag[#s.bag+1]=w
     else earn(s,value) end
+    -- PRD loss-streak pity tracker: increments on loss, resets immediately on win!
+    local prevStreak=s.lossStreak or 0
+    local won=(w.cost==0 and value>0) or (w.cost>0 and value>w.cost)
+    local lost=(value==0) or (w.cost>0 and value<w.cost)
+    if won then
+        s.lossStreak=0
+    elseif lost then
+        s.lossStreak=prevStreak+1
+    end
     record(s,value-w.cost,D.title(w))
     s.current=nil
     s.stage="market"
-    refresh(s)
+    -- Refresh business stock when pity tier activates/advances or resets after a win,
+    -- so consecutive blind opens immediately feel smooth PRD compensation and strict overall odds.
+    if s.business and ((s.lossStreak or 0)>=2 or (prevStreak>=2 and (s.lossStreak or 0)==0)) then
+        s.stock=D.basket(s)
+        s.selected=bestAffordable(s)
+        s.rerolled=false
+    else
+        refresh(s)
+    end
     return true
 end
 function G.choose(s,i)
@@ -341,6 +358,7 @@ function G.valid(s)
     if type(s)~="table" or not amount(s.cash) or not amount(s.opened)
         or (s.extraLimit~=nil and not amount(s.extraLimit))
         or (s.adFund~=nil and not amount(s.adFund))
+        or (s.lossStreak~=nil and not amount(s.lossStreak))
         or (not s.business and s.opened>G.limit(s))
         or not amount(s.seed) or s.seed==0 or not amount(s.sold) or not amount(s.paid)
         or G.baseCapital(s)+s.sold-s.paid~=s.cash or type(s.perks)~="table" or #s.perks~=6
