@@ -322,14 +322,20 @@ local function drawSlots(drawers)
     if drawers==Stage.drawers and now==Stage.thumbTime then return end
     Stage.thumbTime=now
     Stage.drawers=drawers
-    for j=1,6 do
+    for j=1,9 do
         local entry=drawers and drawers.slots[j]
         local w=entry and entry.fruit
-        local x,y=0,0
-        if entry then x,y=entry.x+37,entry.y+entry.height*.5 end
+        local cx,cy,sz=0,0,84
+        if entry then
+            sz=entry.size or entry.height or 84
+            cx,cy=entry.x+sz*.5,entry.y+sz*.5
+        end
         local pair=w and w.b
-        preview(j*2-1,w and (w.a or w),entry and entry.sealed,x-(pair and 14 or 0),y-(pair and 10 or 0),pair and 17 or 27)
-        preview(j*2,pair,false,x+13,y+10,17)
+        local offX=pair and sz*.145 or 0
+        local offY=pair and sz*.090 or 0
+        local rad=pair and sz*.205 or sz*.282
+        preview(j*2-1,w and (w.a or w),entry and entry.sealed,cx-offX,cy-offY,rad)
+        preview(j*2,pair,false,cx+offX,cy+offY,sz*.205)
     end
 end
 function Stage.show(spec)
@@ -386,10 +392,11 @@ function Stage.show(spec)
     elseif pair then
         local unit=Compare.scale(spec.fruit,pair,base,false)*size
         local face=spec.face or 1
+        local bump=spec.pairBump or 0
         for i=1,2 do
             local w=i==1 and spec.fruit or pair
             local sx,sy,sz,ox,oy=Compare.fit(w,face,unit)
-            local x=(i==1 and 103 or 287)+dx-ox
+            local x=(i==1 and (103+bump) or (287-bump))+dx-ox
             local y=base-12+oy-lift
             pose(a[i],w,x,y,100,yaw,tilt,"bare",t,spec.sweep,spec.patina,spec.spin)
             a[i].pit.scale=Vector3(sx*.01,sy*.01/w.form,sz*.01)

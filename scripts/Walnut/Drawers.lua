@@ -1,37 +1,101 @@
--- Shared slots for the UI and the 3D props rendered in the left of each drawer.
+-- Business warehouse square-grid layout (3x3 large square slots + fixed detail card below).
+local D=require("Walnut/Data")
+local G=require("Walnut/GameState")
 local M={}
-function M.page(app)
-    local s=app.s
-    local cache=app.drawerCache
-    local sealed=s.sealed or {}
-    if cache and cache.owner==s and cache.h==app.h and cache.rev==app.store.rev and
-        cache.filter==app.filter and cache.page==app.catalogPage and cache.n==#s.bag and cache.green==#sealed then return cache end
-    local picks={}
-    if app.filter=="all" or app.filter=="sealed" then
-        for i=#sealed,1,-1 do picks[#picks+1]={fruit=sealed[i],idx=i,sealed=true} end
+local PER_PAGE=9
+M.PER_PAGE=PER_PAGE
+
+local function add(out,fruit,idx,sealed,better)
+    out[#out+1]={fruit=fruit,idx=idx,sealed=sealed,better=better}
+end
+
+function M.items(s,filter)
+    local out={}
+    if filter=="all" or filter=="sealed" then
+        for i=#s.sealed,1,-1 do add(out,s.sealed[i],i,true,nil) end
     end
     for i=#s.bag,1,-1 do
         local w=s.bag[i]
-        if app.filter=="all" or (w.b and app.filter=="pair") or (not w.b and app.filter=="single") then
-            picks[#picks+1]={fruit=w,idx=i}
+        local ok=filter=="all" or (filter=="pair" and w.b) or (filter=="single" and not w.b)
+        if ok then
+            local better=w.b and G.betterForPair(s,i) or nil
+            add(out,w,i,false,better)
         end
     end
-    local pages=math.max(1,math.ceil(#picks/6))
-    app.catalogPage=math.min(app.catalogPage or 1,pages)
-    local top=app.h*.285+56
-    local step=(app.h-top-151)/3
-    local data={owner=s,h=app.h,rev=app.store.rev,n=#s.bag,green=#sealed,filter=app.filter,
-        page=app.catalogPage,pages=pages,top=top,step=step,slots={}}
-    for j=1,6 do
-        local slot=picks[(app.catalogPage-1)*6+j]
-        if slot then
-            slot.x=10+187*((j-1)%2)
-            slot.y=top+math.floor((j-1)/2)*step
-            slot.height=step-7
-            data.slots[j]=slot
-        end
-    end
-    app.drawerCache=data
-    return data
+    return out
 end
+
+function M.page(app)
+    local list=M.items(app.s,app.filter or "all")
+    local pages=math.max(1,math.ceil(#list/PER_PAGE))
+    app.catalogPage=math.max(1,math.min(app.catalogPage or 1,pages))
+    local h=app.h
+    local dockH=74
+    local top=112
+    local cardH=math.max(194,math.min(212,math.floor(h*.252)))
+    local pagerH=28
+    local cardY=h-dockH-cardH-6
+    local pagerY=cardY-pagerH-4
+    local availH=math.max(180,pagerY-top-8)
+    local gap=8
+    local cell=math.min(116,math.floor((availH-gap*2)/3))
+    local gridW=cell*3+gap*2
+    local gridH=cell*3+gap*2
+    local startX=math.floor((390-gridW)*.5)
+    local startY=top+math.floor((availH-gridH)*.5)
+
+    local slots={}
+    local offset=(app.catalogPage-1)*PER_PAGE
+    for j=1,PER_PAGE do
+        local item=list[offset+j]
+        if not item then break end
+        local col=(j-1)%3
+        local row=math.floor((j-1)/3)
+        slots[j]={
+            slotIndex=j,
+            fruit=item.fruit,
+            idx=item.idx,
+            sealed=item.sealed,
+            better=item.better,
+            x=startX+col*(cell+gap),
+            y=startY+row*(cell+gap),
+            size=cell,
+            height=cell,
+        }
+    end
+
+    -- Resolve selected slot (preserve selection by fruit reference if possible, otherwise default to 1).
+    local sel=nil
+    if app.catalogFruit then
+        for _,sl in ipairs(slots) do
+            if sl.fruit==app.catalogFruit then sel=sl break end
+        end
+    end
+    if not sel then
+        local si=math.max(1,math.min(app.catalogSel or 1,#slots))
+        sel=slots[si]
+    end
+    if sel then
+        app.catalogSel=sel.slotIndex
+        app.catalogFruit=sel.fruit
+    else
+        app.catalogSel=1
+        app.catalogFruit=nil
+    end
+
+    return {
+        slots=slots,
+        selected=sel,
+        pages=pages,
+        total=#list,
+        top=startY,
+        cell=cell,
+        gap=gap,
+        gridBottom=startY+gridH,
+        pagerY=pagerY,
+        cardY=cardY,
+        cardH=cardH,
+    }
+end
+
 return M

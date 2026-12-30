@@ -26,7 +26,11 @@ local function dock(app)
     local count=#inventory.bag+#inventory.sealed
     for i,v in ipairs(businessNav) do
         local x=39+78*(i-1)
-        local active=(not business and v[1]=="arena") or business and (v[1]==app.page or v[1]=="market" and app.page=="shop")
+        local inCat=(app.modal=="catalog")
+        local active=(not business and v[1]=="arena") or business and (
+            (v[1]=="bag" and (inCat or app.page=="bag")) or
+            (not inCat and (v[1]==app.page or v[1]=="market" and app.page=="shop"))
+        )
         local col=active and gold or 0xDBC8AC
         if active then
             P.glow(x,y+29,45,0xF7AD40,52)
@@ -110,7 +114,88 @@ local function pairFacts(a,b,top,bot)
     text(30,top+2*step,"乙",14,gold,nil,"bold")
     text(30,bot,"差",14,soft,nil,"bold")
 end
-local function compareView(app,a,b,base,list)
+local function drawMatchHalo(app,a,b,pair,pct,isExisting,pairSwap,base)
+    local tr=app.trial
+    local shownPct=pct or 0
+    local pulse=0
+    if tr and tr.at then
+        local dt=app.clock-tr.at
+        if dt>=0 and dt<.30 then
+            local q=1-(1-dt/.30)^3
+            shownPct=(tr.prevPct or 0)+(shownPct-(tr.prevPct or 0))*q
+            pulse=1-dt/.30
+        elseif dt>=.30 and dt<.75 then
+            pulse=(1-(dt-.30)/.45)*.35
+        end
+    end
+    local valid=(pair~=nil or isExisting)
+    local high=valid and shownPct>=95.5
+    local mid=valid and shownPct>=88.0
+    local accent=not valid and red or high and gold or mid and jade or 0xE6C896
+    local bgCol=not valid and 0x3D1614 or high and 0x5C3409 or mid and 0x103F33 or 0x261B12
+    local cy=app.overlay and 180 or 184
+    -- Energy resonance bridge linking left and right walnuts when not in overlay mode.
+    if not app.overlay and valid then
+        local bridgeAlpha=math.floor((high and 185 or 115)+pulse*70)
+        P.line(108,cy+16,142,cy+2,accent,high and 2.0 or 1.3,bridgeAlpha)
+        P.line(282,cy+16,248,cy+2,accent,high and 2.0 or 1.3,bridgeAlpha)
+    end
+    if pulse>0 and valid then
+        P.glow(195,cy,44+pulse*26,accent,math.floor((high and 125 or 80)*pulse))
+    end
+    -- Central match-rate emblem.
+    local bw,bh=116,46
+    local bx,by=195-bw*.5,cy-bh*.5
+    P.fill(bx,by,bw,bh,bgCol,238,10)
+    P.polygon({bx+8,by,bx+bw-8,by,bx+bw,by+8,bx+bw,by+bh-8,bx+bw-8,by+bh,bx+8,by+bh,bx,by+bh-8,bx,by+8},accent,245,high and 2.0 or 1.3)
+    local pctText=shownPct>0 and string.format("%.1f%%",shownPct) or "--"
+    text(195,by+18,pctText,25,not valid and red or high and 0xFFF2B8 or white,nil,"bold",108,255,true)
+    local title=isExisting and (pair and pair.grade or "") or (pair and pair.grade or "配不上")
+    local multTxt=pair and pair.mult and (" · ×"..string.format("%.2f",pair.mult)) or ""
+    text(195,by+36,title..multTxt,11,accent,nil,"bold",110)
+
+    -- Emotional comparison banner right below the emblem during active trial / swap.
+    if not isExisting then
+        local msg,pillBg,pillCol=nil,0x201710,soft
+        if pairSwap then
+            local delta=math.floor(((pct or 0)-pairSwap.oldPct)*10+.5)/10
+            if pair and delta>0 then
+                local gainDelta=pair.value-pairSwap.oldValue
+                msg=string.format("破纪录！比原配高 +%.1f%%（%s%s）",delta,gainDelta>=0 and "+" or "",money(gainDelta))
+                pillBg,pillCol=0x7A360D,0xFFF0B5
+            elseif pair then
+                msg=string.format("原配 %.1f%%  ·  这颗 %s%.1f%%",pairSwap.oldPct,delta>=0 and "+" or "",delta)
+                pillBg,pillCol=0x261B12,soft
+            else
+                msg="尺寸差距过大，换一颗再试"
+                pillBg,pillCol=0x3B1715,red
+            end
+        elseif tr then
+            local triedN=0
+            for _ in pairs(tr.tried) do triedN=triedN+1 end
+            if tr.isNewBest and triedN>=2 and tr.lastPct then
+                local diff=math.floor((tr.curPct-tr.lastPct)*10+.5)/10
+                msg=string.format("★ 新高突破！比上一对 %s%.1f%%",diff>=0 and "+" or "",diff)
+                pillBg,pillCol=0x7A3E0A,0xFFF1B8
+            elseif pair and triedN>=2 and tr.bestFruit==tr.curFruit then
+                msg=string.format("★ 本轮最高契合 %.1f%% · 建议拍板！",tr.bestPct)
+                pillBg,pillCol=0x134B3C,0xC6FFE8
+            elseif triedN>=2 and tr.bestPct>(pct or 0)+.05 then
+                msg=string.format("▼ 低于本轮最高 %.1f%%（可点 ★ 切回）",tr.bestPct)
+                pillBg,pillCol=0x2D1A12,0xF2B89B
+            elseif pair and (pct or 0)>=95.5 then
+                msg="极品契合！也可点下方伴侣槽再比一比"
+                pillBg,pillCol=0x5C3409,0xFFEBA8
+            end
+        end
+        if msg then
+            local py=by+bh+4
+            P.fill(62,py,266,20,pillBg,236,10)
+            text(195,py+10,msg,11.5,pillCol,nil,"bold",256)
+        end
+    end
+end
+local function compareView(app,a,b,base,list,pair,pct,isExisting,pairSwap)
     local face=app.face
     local bottom=base-12
     local scale=Compare.scale(a,b,base,app.overlay)
@@ -156,13 +241,16 @@ local function compareView(app,a,b,base,list)
         button("angle"..i,12+(i-1)*74,104,70,37,label,
             i==5 and "gold" or i==face and not app.spin and "jade" or "ink","face",i,15)
     end
-    if #list>1 then
+    if #list>1 and not pairSwap then
         P.arrow("prev",23,166,"prev")
         P.arrow("next",367,166,"next")
     end
-    local one=app.page=="bag" and not list[app.index].b
-    text(ax,base+8,"甲 "..D.varieties[a.type].short.." · "..D.patterns[a.pattern],14,jade,nil,"bold",174,255,true)
-    text(bx,base+8,"乙 "..D.varieties[b.type].short.." · "..D.patterns[b.pattern]..(one and "  ›" or ""),14,gold,nil,"bold",174,255,true)
+    drawMatchHalo(app,a,b,pair,pct,isExisting,pairSwap,base)
+    local one=app.page=="bag" and not list[app.index].b and not pairSwap
+    local leftLabel=pairSwap and (pairSwap.keepSide==1 and "留甲 " or "留乙 ") or "甲 "
+    local rightLabel=pairSwap and "新伴 " or "乙 "
+    text(ax,base+8,leftLabel..D.varieties[a.type].short.." · "..D.patterns[a.pattern],14,jade,nil,"bold",174,255,true)
+    text(bx,base+8,rightLabel..D.varieties[b.type].short.." · "..D.patterns[b.pattern]..(one and "  ›" or ""),14,gold,nil,"bold",174,255,true)
     if one then P.hit("justOne",202,base-5,174,29) end
 end
 local function tagLine(str,y,col)
@@ -373,7 +461,7 @@ local function inspect(app,base,r,cy,topY,act)
         mainAction("keep",16,136,act,s.business and "存入仓库" or "留着配对","dark")
         mainAction("sellResult",163,211,act,(isRefund and "领退赔  ¥" or "卖出  ¥")..money(payAmt),"lacquer")
     end
-    if s.business then button("guide",74,app.h-48,242,36,"单只"..Guide.bands[Guide.tier(w)].name.."  ·  对照图鉴","ink",nil,nil,15) end
+    if s.business then button("guide",74,app.h-48,242,36,"自由试搭  ·  对照核桃图鉴","ink",nil,nil,15) end
 end
 local function soldRevealView(app,base,r,cy,topY,act)
     local rev=app.soldReveal
@@ -430,6 +518,53 @@ local function soldRevealView(app,base,r,cy,topY,act)
 
     mainAction("closeReveal",16,358,act,"收钱回摊","jade")
 end
+local function drawCandidateStrip(app,cands,activeIdx,y,pairSwap)
+    local tr=app.trial
+    local n=#cands
+    if n==0 then return false end
+    local showN=min(n,4)
+    local hasMore=n>4
+    local slots=hasMore and 3 or showN
+    -- Build window of candidates around activeIdx so current mate is always visible.
+    local activePos=1
+    for ci,c in ipairs(cands) do if c.idx==activeIdx then activePos=ci break end end
+    local startPos=1
+    if hasMore then
+        startPos=max(1,min(activePos-1,n-slots+1))
+    end
+    local count=hasMore and 4 or slots
+    local gap=6
+    local wChip=math.floor((366-gap*(count-1))/count)
+    local x0=12
+    for k=1,slots do
+        local ci=startPos+k-1
+        local c=cands[ci]
+        local x=x0+(k-1)*(wChip+gap)
+        local active=(c.idx==activeIdx)
+        local triedPct=tr and tr.tried[c.fruit]
+        local isBest=tr and tr.bestFruit==c.fruit and triedPct~=nil and c.pair~=nil
+        local bg=active and (c.pair and 0x7A470E or 0x52211C) or (isBest and 0x164A3B or 0x221811)
+        local border=active and gold or (isBest and jade or 0x8F6E45)
+        P.fill(x,y,wChip,34,bg,238,7)
+        P.polygon({x+5,y,x+wChip-5,y,x+wChip,y+5,x+wChip,y+29,x+wChip-5,y+34,x+5,y+34,x,y+29,x,y+5},border,240,active and 1.8 or 1.0)
+        local label
+        if triedPct then
+            label=(isBest and "★" or "")..string.format("%.1f%%",triedPct)
+        else
+            label=string.format("#%d 试碰",ci)
+        end
+        text(x+wChip*.5,y+17,label,13,active and 0xFFF3C4 or (isBest and jade or (triedPct and white or soft)),nil,"bold",wChip-8)
+        P.hit("mateChip"..c.idx,x,y,wChip,34,"pickMate",c.idx)
+    end
+    if hasMore then
+        local x=x0+slots*(wChip+gap)
+        P.fill(x,y,wChip,34,0x271C13,236,7)
+        P.polygon({x+5,y,x+wChip-5,y,x+wChip,y+5,x+wChip,y+29,x+wChip-5,y+34,x+5,y+34,x,y+29,x,y+5},gold,190,1.0)
+        text(x+wChip*.5,y+17,"换伴("..n..")›",12.5,gold,nil,"bold",wChip-6)
+        P.hit("mateMore",x,y,wChip,34,"other")
+    end
+    return true
+end
 local function goods(app,base,r,cy,topY,act)
     local shop=app.page=="shop"
     local s=app.s
@@ -444,29 +579,79 @@ local function goods(app,base,r,cy,topY,act)
         mainAction("market",16,358,act,"回青皮摊","jade")
         return
     end
+    local pairSwap=w.b and app.trial and app.trial.pairSwap or nil
+    if pairSwap and (pairSwap.pairIdx~=app.index or not s.bag[pairSwap.singleIdx]) then
+        app.trial=nil pairSwap=nil
+    end
     local match,matchedIndex=app:partner()
-    local pair,reason=D.pair(match,w,s.perks)
-    local a,b=w.a or match or w,w.b or (match and w)
-    if b then
-        compareView(app,a,b,base,list)
-        local head=base+42
-        P.fade(0,base+20,390,15,0x120C06,0,227)
-        P.fade(0,base+35,390,act-base-35,0x120C06,227,0)
-        local gap=(act-head-9)/7.1
-        local grade=w.b and w.grade or pair and ("可配 · "..pair.grade) or "配不上"
-        text(195,head+2,grade,27,(pair or w.b) and gold or red,nil,"brush",314,255,true)
-        tagLine(w.card and "配对卡生成，两颗三围、纹路和底色一致" or Compare.summary(a,b),head+gap*1.18,white)
-        pairFacts(a,b,head+gap*2.28,head+gap*5.52)
-        local detail=pair or (w.b and w)
-        local line
-        if w.b then line="合价 "..money(w.value).."   ·   比单卖多 "..money(w.gain)
-        elseif shop then
-            line=pair and ("买乙 "..money(w.cost).."    合价 "..money(pair.value).."    净增 "..signed(pair.value-a.value-w.cost))
-                or "乙开价 "..money(w.cost).."    单卖 "..money(w.value).."    "..reason
-        else
-            line=pair and ("合价 "..money(pair.value).."    多卖 "..money(pair.gain)) or reason
+    local a,b,pair,reason,pct
+    if pairSwap then
+        a=pairSwap.keepSide==1 and w.a or w.b
+        b=s.bag[pairSwap.singleIdx]
+        pair,reason,pct=D.pair(a,b,s.perks)
+        if not app.trial.tried[b] then app:recordTrial(a,b,pair,pct,pairSwap) end
+    elseif w.b then
+        a,b=w.a,w.b
+        pair=w
+        pct=D.pairPct(w)
+    elseif match then
+        a,b=match,w
+        pair,reason,pct=D.pair(match,w,s.perks)
+        if not app.trial or app.trial.anchor~=w or not app.trial.tried[match] then
+            app:recordTrial(w,match,pair,pct)
         end
-        text(195,head+gap*6.64,line,16,detail and gold or red,nil,"bold",346,255,true)
+    else
+        a,b=w,nil
+    end
+
+    if b then
+        local isExisting=(w.b~=nil and not pairSwap)
+        compareView(app,a,b,base,list,pair,pct,isExisting,pairSwap)
+        local head=base+28
+        P.fade(0,base+16,390,14,0x120C06,0,227)
+        P.fade(0,base+30,390,act-base-30,0x120C06,227,0)
+        local cands=nil
+        if pairSwap then
+            cands=G.candidates(s,a,pairSwap.pairIdx,false)
+        elseif not isExisting then
+            cands=G.candidates(s,w,app.index,shop)
+        end
+        local better=isExisting and G.betterForPair(s,app.index) or nil
+        local factsTop
+        if cands and #cands>1 then
+            drawCandidateStrip(app,cands,pairSwap and pairSwap.singleIdx or matchedIndex,head+2,pairSwap)
+            factsTop=head+54
+        elseif better then
+            P.fill(16,head+2,358,34,0x6C320E,238,8)
+            P.polygon({22,head+2,368,head+2,374,head+8,374,head+30,368,head+36,22,head+36,16,head+30,16,head+8},gold,245,1.5)
+            text(195,head+19,string.format("发现更绝配！库中单只换伴可达 %.1f%%（+%.1f%%） 点此试配 ›",better.newPair.matchPct,better.deltaPct),12.5,0xFFF0B8,nil,"bold",346)
+            P.hit("bannerSwap",16,head+2,358,34,"enterSwap")
+            factsTop=head+54
+        else
+            tagLine(w.card and "配对卡天造双生 · 三围纹色 100% 满配" or Compare.summary(a,b),head+14,white)
+            factsTop=head+40
+        end
+        local lineY=act-20
+        local factsBot=max(factsTop+62,lineY-26)
+        pairFacts(a,b,factsTop,factsBot)
+        local detail=pair or (isExisting and w)
+        local infoLine
+        if pairSwap then
+            if pair then
+                local dv=pair.value-pairSwap.oldValue
+                infoLine=string.format("新合价 ¥%s（比原配 %s¥%s · 老伴退回仓库）",money(pair.value),dv>=0 and "+" or "-",money(abs(dv)))
+            else
+                infoLine=reason or "尺寸差距过大"
+            end
+        elseif isExisting then
+            infoLine=string.format("合价 ¥%s（×%.2f） · 匹配度 %.1f%% · 多赚 +%s",money(w.value),w.mult or 1,pct or 0,money(w.gain))
+        elseif shop then
+            infoLine=pair and ("买乙 ¥"..money(w.cost).."  ·  合价 ¥"..money(pair.value).."  ·  净增 "..signed(pair.value-a.value-w.cost))
+                or ("乙开价 ¥"..money(w.cost).."  ·  单卖 ¥"..money(w.value).."  ·  "..(reason or ""))
+        else
+            infoLine=pair and ("合价 ¥"..money(pair.value).."（×"..string.format("%.2f",pair.mult).."） ·  多卖 +"..money(pair.gain)) or (reason or "")
+        end
+        text(195,lineY,infoLine,14.5,detail and gold or red,nil,"bold",362,255,true)
     else
         if #list>1 then
             P.arrow("prev",27,cy-62,"prev")
@@ -475,20 +660,44 @@ local function goods(app,base,r,cy,topY,act)
         P.hit("fruit",51,114,288,base-91)
         text(195,base+15,flags(s,w),16,white,nil,"bold",300,255,true)
     end
-    if w.b then
-        if s.business then mainAction("care",16,132,act,"盘玩养护","jade")
-        else mainAction("patina",16,132,act,app.patina and "看白茬" or "包浆预览","dark") end
-        mainAction("sellBag",159,215,act,"卖一对  "..money(w.value),"lacquer")
-    elseif match then
-        local canSwap=false
-        for i,v in ipairs(s.bag) do
-            if not v.b and i~=matchedIndex and (shop and not v.retail or not shop and i~=app.index) then canSwap=true break end
+
+    if pairSwap then
+        button("swapKeepSide",12,act,86,56,pairSwap.keepSide==1 and "改留乙" or "改留甲","ink",nil,nil,15)
+        button("cancelSwap",105,act,72,56,"返回","dark",nil,nil,15)
+        mainAction("confirmRecombine",184,194,act,pair and string.format("拍板换伴 %.1f%%",pct) or "配不上",pair and "lacquer" or "dull",pair~=nil)
+    elseif w.b then
+        local better=G.betterForPair(s,app.index)
+        local hasSwapCands=(not w.card and not w.reserved) and (#G.candidates(s,w.a,app.index,false)>0 or #G.candidates(s,w.b,app.index,false)>0)
+        if not w.card and not w.reserved then
+            if s.business then button("care",12,act,98,56,"盘玩养护","jade",nil,nil,15)
+            else button("patina",12,act,98,56,app.patina and "看白茬" or "包浆","dark",nil,nil,15) end
+            if hasSwapCands then
+                button("enterSwap",117,act,114,56,better and "换伴提配 ↑" or "换伴试配",better and "gold" or "ink",nil,nil,15)
+            else
+                button("splitPair",117,act,114,56,"拆对重配","dark",nil,nil,15)
+            end
+            button("sellBag",238,act,140,56,"卖一对 ¥"..money(w.value),"lacquer",nil,nil,15)
+        else
+            if s.business then mainAction("care",16,132,act,"盘玩养护","jade")
+            else mainAction("patina",16,132,act,app.patina and "看白茬" or "包浆预览","dark") end
+            mainAction("sellBag",159,215,act,"卖一对  "..money(w.value),"lacquer")
         end
-        if canSwap then mainAction("other",16,124,act,"换一颗甲","dark")
+    elseif match then
+        local cands=G.candidates(s,w,app.index,shop)
+        local canSwap=#cands>1
+        if not canSwap then
+            for i,v in ipairs(s.bag) do
+                if not v.b and i~=matchedIndex and (shop and not v.retail or not shop and i~=app.index) then canSwap=true break end
+            end
+        end
+        if canSwap then mainAction("other",16,124,act,"换一颗试碰","dark")
         elseif #list>1 then mainAction("next",16,124,act,shop and "换件成品" or "换一颗乙","dark")
         else mainAction(shop and "bag" or "shop",16,124,act,shop and (s.business and "看仓库" or "本局藏品") or "逛成品摊","dark") end
         if pair then
-            mainAction(shop and "buyPair" or "combine",151,223,act,shop and (w.cost>s.cash and "还差 "..money(w.cost-s.cash) or "买下配对 "..money(w.cost)) or "合成一对","lacquer",not shop or w.cost<=s.cash)
+            mainAction(shop and "buyPair" or "combine",151,223,act,
+                shop and (w.cost>s.cash and "还差 "..money(w.cost-s.cash) or string.format("买下成对 %.1f%%",pct))
+                or string.format("结成一对 %.1f%%",pct),
+                "lacquer",not shop or w.cost<=s.cash)
         else
             mainAction(shop and "order" or "sellBag",151,223,act,shop and (w.cost>s.cash and "还差 "..money(w.cost-s.cash) or "买单只 "..money(w.cost)) or ("卖掉乙 "..money(w.value)),"jade",not shop or w.cost<=s.cash)
         end
@@ -497,14 +706,15 @@ local function goods(app,base,r,cy,topY,act)
         text(195,y+d*1.06,(shop and "开价  "..money(w.cost).."     " or "").."单只值  "..money(w.value),20,gold,nil,"bold",350)
         facts(w,y+d*2.1)
         tagLine(D.grade(w).."   ·   "..D.reason(w),y+d*3.02,white)
-        tagLine(shop and "有自己开的单只，才能试配成品" or D.validForPair(w) and "两颗同品种、近尺寸的核桃才有机会" or "有硬伤，单只折现更合适",y+d*4)
+        tagLine(shop and "有自己开的单只，才能试配成品" or D.validForPair(w) and "两颗同品种、近尺寸的核桃才有机会" or "有硬伤或未熟透，单只折现更合适",y+d*4)
+        local cands=not shop and G.candidates(s,w,app.index,false) or {}
         if not shop and s.business then
-            local canMatch=app.single and G.bestMatch(s,w)
+            local canMatch=app.single and #cands>0
             mainAction("care",16,canMatch and 103 or 132,act,"盘玩养护","jade",not w.reserved)
-            if canMatch then mainAction("showMatch",127,83,act,"试配","dark") end
+            if canMatch then mainAction("showMatch",127,83,act,"试配","gold") end
             mainAction("sellBag",canMatch and 218 or 159,canMatch and 156 or 215,act,"卖出  "..money(w.value),"lacquer",not w.reserved)
             return
-        elseif not shop and app.single and G.bestMatch(s,w) then
+        elseif not shop and app.single and #cands>0 then
             mainAction("showMatch",16,121,act,"匣内试配","jade")
         else
             mainAction(shop and "bag" or "shop",16,121,act,shop and (s.business and "看仓库" or "本局藏品") or "逛成品摊","dark")
@@ -562,7 +772,7 @@ function U.draw(vg,app)
                 Arena.draw(app,base,act)
             else
             if app.spec.pair then
-                text(194,166,app.index.." / "..#list,14,gold,nil,"bold",96,255,true)
+                text(195,149,(app.trial and app.trial.pairSwap) and "换伴试配 · 实时调优" or (app.index.." / "..#list),13,gold,nil,"bold",160,255,true)
             else text(195,y0,app.page=="bag" and "藏品鉴赏" or label,32,white,nil,"brush",232,255,true) end
             if not app.spec.pair and app.page~="market" and #list>1 then
                 text(195,y0+26,app.index.."  /  "..#list,14,gold,nil,"bold",95,255,true)

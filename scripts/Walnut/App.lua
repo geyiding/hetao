@@ -46,11 +46,40 @@ function App:resetView()
     self.readTime=nil
     self.rubDirty=false
     self.manual=nil
+    self.trial=nil
     self.rawHold=nil
     self.patina=false
     self.single=false
     self.selectedAt=self.clock
     self.age=0
+end
+function App:recordTrial(anchor,mate,pair,pct,pairSwap)
+    local tr=self.trial
+    if not tr or tr.anchor~=anchor or ((tr.pairSwap~=nil)~=(pairSwap~=nil)) then
+        tr={anchor=anchor,tried={},bestPct=0,bestFruit=nil,lastPct=nil,prevPct=0,curPct=0,at=self.clock,isNewBest=false,pairSwap=pairSwap}
+        self.trial=tr
+    end
+    local prev=tr.curPct or 0
+    local shownPct=pct or (pair and pair.matchPct) or 0
+    local alreadyTried=tr.tried[mate]~=nil
+    if not alreadyTried and tr.curPct>0 then tr.lastPct=tr.curPct end
+    if alreadyTried and tr.curPct>0 and tr.curFruit~=mate then tr.lastPct=tr.curPct end
+    tr.tried[mate]=shownPct
+    local newBest=false
+    local baseLine=pairSwap and pairSwap.oldPct or tr.bestPct
+    if pair and shownPct>baseLine+.05 then
+        newBest=true
+    end
+    if pair and shownPct>tr.bestPct then
+        tr.bestPct=shownPct
+        tr.bestFruit=mate
+    end
+    tr.prevPct=prev
+    tr.curPct=shownPct
+    tr.curFruit=mate
+    tr.at=self.clock
+    tr.isNewBest=newBest
+    return tr
 end
 function App:go(page,i)
     self:resetView()
@@ -61,7 +90,7 @@ function App:go(page,i)
         local best=0
         for j,w in ipairs(s.shop) do
             local _,p=G.bestMatch(s,w)
-            if p and p.gain>best then best=p.gain i=j end
+            if p and p.matchPct>best then best=p.matchPct i=j end
         end
     end
     self.index=i or (page=="bag" and max(1,#s.bag) or 1)
@@ -69,12 +98,22 @@ function App:go(page,i)
 end
 function App:partner()
     local s=self.s
+    if self.trial and self.trial.pairSwap then
+        local sw=self.trial.pairSwap
+        local v=s.bag[sw.singleIdx]
+        return v,sw.singleIdx
+    end
     if self.single then return nil end
     local w=(self.page=="shop" and s.shop or s.bag)[self.index]
     if not w or w.b then return nil end
-    local idx=self.manual or G.bestMatch(s,w)
-    if not idx and self.page=="shop" then
-        for i=#s.bag,1,-1 do if not s.bag[i].b and not s.bag[i].retail then idx=i break end end
+    local idx=self.manual
+    if not idx then
+        -- Start with the first candidate (so the player discovers higher % by trying mates!).
+        local cands=G.candidates(s,w,self.index,self.page=="shop")
+        if #cands>0 then idx=cands[1].idx
+        elseif self.page=="shop" then
+            for i=#s.bag,1,-1 do if not s.bag[i].b and not s.bag[i].retail then idx=i break end end
+        end
     end
     return s.bag[idx],idx
 end
@@ -133,13 +172,58 @@ function App:act(k,i)
     elseif k=="rescue" then
         if G.rescue(s) then changed=true self:message("周转金已补至 150 金币") cue="cash" end
     elseif k=="catalog" and s.business then
-        self.catalogPage=1 self.filter="all" self.modal="catalog"
+        self.catalogPage=1 self.filter="all" self.catalogSel=1 self.catalogFruit=nil self.modal="catalog"
     elseif k=="filter" then
-        self.filter=i self.catalogPage=1
+        self.filter=i self.catalogPage=1 self.catalogSel=1 self.catalogFruit=nil
+    elseif k=="selectCatalog" and self.modal=="catalog" then
+        local Drawers=require("Walnut/Drawers")
+        local layout=Drawers.page(self)
+        local sl=layout.slots[i]
+        if sl then
+            self.catalogSel=i
+            self.catalogFruit=sl.fruit
+            cue="pick"
+        end
+    elseif k=="openStoredDirect" and self.modal=="catalog" then
+        if G.unseal(s,i) then
+            self.catalogFruit=nil
+            self:go("market") self.lock=.25 changed=true cue="pick"
+        end
+    elseif k=="catalogCare" and self.modal=="catalog" and s.bag[i] then
+        if s.bag[i].reserved then self:message("正在核对配对卡，请稍后再试") return end
+        self:go("bag",i)
+        Bench.enter(self)
+        self:pose()
+        Audio.play("pick")
+        return
+    elseif k=="catalogMatch" and self.modal=="catalog" and s.bag[i] then
+        local w=s.bag[i]
+        self:go("bag",i)
+        if not w.b then
+            local cands=G.candidates(s,w,i,false)
+            if #cands>0 then
+                self.single=false
+                self.manual=cands[1].idx
+                local p,_,pct=D.pair(cands[1].fruit,w,s.perks)
+                self:recordTrial(w,cands[1].fruit,p,pct)
+                cue=(p and p.matchPct>=95.5) and "ding" or "pick"
+            else
+                self.single=true
+                cue="pick"
+            end
+        end
+    elseif k=="catalogSell" and self.modal=="catalog" and s.bag[i] then
+        if s.bag[i].reserved then self:message("正在核对配对卡，请稍后再试") return end
+        local val=s.bag[i].value
+        if G.sell(s,i) then
+            self.catalogFruit=nil
+            self:message("已卖出，进账 ¥"..val)
+            changed=true cue="cash"
+        end
     elseif k=="selectStock" and self.modal=="catalog" and s.bag[i] then
         self:go("bag",i)
-    elseif k=="catalogPrev" then self.catalogPage=math.max(1,self.catalogPage-1)
-    elseif k=="catalogNext" then self.catalogPage=self.catalogPage+1
+    elseif k=="catalogPrev" then self.catalogPage=math.max(1,self.catalogPage-1) self.catalogSel=1 self.catalogFruit=nil
+    elseif k=="catalogNext" then self.catalogPage=self.catalogPage+1 self.catalogSel=1 self.catalogFruit=nil
     elseif k=="cards" and s.business then
         self.cardPage=1 self.modal="cards"
         self.rank:sync(false)
@@ -261,20 +345,130 @@ function App:act(k,i)
         self.face,self.overlay=face,overlay
         if self.page=="bag" and s.business then self.single=not list[self.index].b end
         cue="pick"
-    elseif k=="other" then
-        local _,idx=self:partner()
-        for j=1,#s.bag do
-            local n=((idx or 0)-1+j)%#s.bag+1
-            local a=s.bag[n]
-            if not a.b and (self.page=="shop" and not a.retail or self.page=="bag" and n~=self.index) and n~=idx then
-                self.manual=n
-                Audio.play("pick")
-                return
+    elseif k=="other" or k=="pickMate" then
+        if self.trial and self.trial.pairSwap then
+            local sw=self.trial.pairSwap
+            local p=s.bag[sw.pairIdx]
+            if not p or not p.b then self.trial=nil return end
+            local keeper=sw.keepSide==1 and p.a or p.b
+            local cands=G.candidates(s,keeper,sw.pairIdx,false)
+            if #cands==0 then self:message("仓库里暂无同品种可试配单只") return end
+            local nextIdx=i
+            if k=="other" then
+                local pos=1
+                for ci,c in ipairs(cands) do if c.idx==sw.singleIdx then pos=ci break end end
+                nextIdx=cands[pos%#cands+1].idx
+            end
+            local v=s.bag[nextIdx]
+            if not v or v.b then return end
+            sw.singleIdx=nextIdx
+            local np,_,pct=D.pair(keeper,v,s.perks)
+            local tr=self:recordTrial(keeper,v,np,pct,sw)
+            Audio.play(tr.isNewBest and (pct>=97 and "big" or "ding") or (np and "pick" or "tap"))
+            return
+        end
+        local w=(self.page=="shop" and s.shop or s.bag)[self.index]
+        if not w or w.b then return end
+        local cands=G.candidates(s,w,self.index,self.page=="shop")
+        local nextIdx=i
+        if k=="other" then
+            local _,idx=self:partner()
+            if #cands>1 then
+                local pos=0
+                for ci,c in ipairs(cands) do if c.idx==idx then pos=ci break end end
+                nextIdx=cands[pos%#cands+1].idx
+            else
+                for j=1,#s.bag do
+                    local n=((idx or 0)-1+j)%#s.bag+1
+                    local a=s.bag[n]
+                    if not a.b and (self.page=="shop" and not a.retail or self.page=="bag" and n~=self.index) and n~=idx then
+                        nextIdx=n break
+                    end
+                end
             end
         end
-        self:message("匣中没有别的可选单只")
-    elseif k=="showMatch" then self.single=false
-    elseif k=="justOne" then self.single=true
+        if not nextIdx or not s.bag[nextIdx] or s.bag[nextIdx].b then
+            self:message("匣中没有别的可选单只")
+            return
+        end
+        self.manual=nextIdx
+        local mate=s.bag[nextIdx]
+        local np,_,pct=D.pair(mate,w,s.perks)
+        local tr=self:recordTrial(w,mate,np,pct)
+        Audio.play(tr.isNewBest and (pct>=96.5 and "big" or "ding") or (np and (pct>=95.5 and "ding" or "pick") or "tap"))
+        return
+    elseif k=="enterSwap" then
+        local p=s.bag[self.index]
+        if not p or not p.b or p.card or p.reserved then return end
+        local better=G.betterForPair(s,self.index)
+        local keepSide=better and better.keepSide or 1
+        local keeper=keepSide==1 and p.a or p.b
+        local cands=G.candidates(s,keeper,self.index,false)
+        if #cands==0 then
+            keepSide=keepSide==1 and 2 or 1
+            keeper=keepSide==1 and p.a or p.b
+            cands=G.candidates(s,keeper,self.index,false)
+        end
+        if #cands==0 then
+            self:message("仓库里暂无同品种单只可试配换伴")
+            return
+        end
+        local startIdx=better and better.singleIdx or cands[1].idx
+        local sw={pairIdx=self.index,keepSide=keepSide,singleIdx=startIdx,oldPct=D.pairPct(p),oldValue=p.value}
+        local v=s.bag[startIdx]
+        local np,_,pct=D.pair(keeper,v,s.perks)
+        local tr=self:recordTrial(keeper,v,np,pct,sw)
+        cue=tr.isNewBest and "ding" or "pick"
+    elseif k=="swapKeepSide" and self.trial and self.trial.pairSwap then
+        local sw=self.trial.pairSwap
+        local p=s.bag[sw.pairIdx]
+        if not p or not p.b then self.trial=nil return end
+        sw.keepSide=sw.keepSide==1 and 2 or 1
+        local keeper=sw.keepSide==1 and p.a or p.b
+        local v=s.bag[sw.singleIdx]
+        if not v or v.b then
+            local cands=G.candidates(s,keeper,sw.pairIdx,false)
+            if #cands==0 then self.trial=nil return end
+            sw.singleIdx=cands[1].idx
+            v=s.bag[sw.singleIdx]
+        end
+        local np,_,pct=D.pair(keeper,v,s.perks)
+        local tr=self:recordTrial(keeper,v,np,pct,sw)
+        cue=tr.isNewBest and "ding" or "pick"
+    elseif k=="cancelSwap" then
+        self.trial=nil
+        cue="tap"
+    elseif k=="confirmRecombine" and self.trial and self.trial.pairSwap then
+        local sw=self.trial.pairSwap
+        local newIdx=G.recombine(s,sw.pairIdx,sw.keepSide,sw.singleIdx)
+        if newIdx then
+            local np=s.bag[newIdx]
+            self:go("bag",newIdx)
+            self:startFx("pair",.68)
+            self:message(string.format("换伴重组成功！%s · %.1f%%（老伴已退回仓库）",np.grade,D.pairPct(np)))
+            changed=true cue="big"
+        else
+            self:message("这两颗尺寸相差太大，无法换伴重组")
+        end
+    elseif k=="splitPair" then
+        local p=s.bag[self.index]
+        if not p or not p.b or p.card or p.reserved then return end
+        if G.split(s,self.index) then
+            self:go("bag",#s.bag)
+            self.single=false
+            self:message("已拆回两颗单只，可自由重新试配")
+            changed=true cue="slide"
+        end
+    elseif k=="showMatch" then
+        self.single=false
+        local w=(self.page=="shop" and s.shop or s.bag)[self.index]
+        local mate=self:partner()
+        if w and mate then
+            local np,_,pct=D.pair(mate,w,s.perks)
+            self:recordTrial(w,mate,np,pct)
+            cue=(np and pct>=95.5) and "ding" or "pick"
+        end
+    elseif k=="justOne" then self.single=true self.trial=nil
     elseif k=="patina" and not s.business then self.overlay=false self.patina=not self.patina
     elseif k=="order" then
         if G.order(s,self.index) then
@@ -286,8 +480,10 @@ function App:act(k,i)
         local _,idx=self:partner()
         if s.bag[idx] and s.bag[idx].reserved or k=="combine" and s.bag[self.index].reserved then self:message("配对卡待核实，暂不能合对") return end
         if G.combine(s,idx,self.index,k=="buyPair") then
+            local np=s.bag[#s.bag]
             self:go("bag",#s.bag)
             self:startFx("pair",.68)
+            self:message(string.format("结缘成对！%s · %.1f%%（合价 ¥%d）",np.grade,D.pairPct(np),np.value))
             changed=true cue="big"
         end
     elseif k=="sellBag" then
@@ -605,7 +801,12 @@ function App:pose()
         else
             local w=(self.page=="shop" and s.shop or s.bag)[self.index]
             if w then
-                if w.b then f,other=w.a,w.b
+                if w.b and self.trial and self.trial.pairSwap then
+                    local sw=self.trial.pairSwap
+                    f=sw.keepSide==1 and w.a or w.b
+                    other=s.bag[sw.singleIdx]
+                    if not other then f,other=w.a,w.b end
+                elseif w.b then f,other=w.a,w.b
                 else f=self:partner() if f then other=w else f=w end end
             end
             kind="bare"
@@ -667,11 +868,23 @@ function App:pose()
         yaw=face==2 and 90 or 0
         tilt=face==3 and -90 or face==4 and 90 or 0
     end
+    local pairBump=0
+    if other and self.trial and self.trial.at then
+        local dtTrial=self.clock-self.trial.at
+        if dtTrial>=0 and dtTrial<.45 then
+            pairBump=sin(dtTrial/.45*math.pi)*15*math.exp(-dtTrial*3.5)
+            if self.trial.isNewBest and light==0 then
+                light=.48*(1-dtTrial/.45)
+                if not sweep and dtTrial<.35 then sweep=-1.1+dtTrial*7.2 end
+            end
+        end
+    end
     spec.face=self.face
     spec.overlay=other and self.overlay or false
     spec.fruit,spec.left,spec.right,spec.pair=f,left,right,other
     spec.kind,spec.t,spec.yaw,spec.tilt=kind,elapsed,yaw,tilt
     spec.dx,spec.light,spec.lift,spec.zoom,spec.sweep=dx,light,lift,zoom,sweep
+    spec.pairBump=pairBump
     spec.patina=self.rawHold and "raw" or (s.stage=="result" or self.soldReveal) and "wet" or self.patina
     Stage.show(spec)
 end

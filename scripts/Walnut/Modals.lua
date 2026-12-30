@@ -138,51 +138,143 @@ local function cards(app)
 end
 local function catalog(app)
     local s=app.s
-    local h=app.h
-    local y=h*.285
     local layout=Drawers.page(app)
-    local pages,top,step=layout.pages,layout.top,layout.step
-    P.fade(0,0,390,142,0x170B07,210,0)
-    btn("market",15,15,77,37,"回市集","dark")
-    text(195,73,"我的仓库",36,gold,nil,"brush",270,255,true)
-    text(195,113,"成品 "..#s.bag.." 件    ·    青皮 "..#s.sealed.." 颗    ·    成品值 "..P.money(G.total(s)-s.cash),15,white,nil,"bold",337,255,true)
-    P.fade(0,y-50,390,93,0x1F0E08,0,211)
+    local pages=layout.pages
+    P.fade(0,0,390,118,0x170B07,228,175)
+    btn("market",12,12,72,34,"回市集","dark",nil,nil,14)
+    text(195,29,"我的仓库",28,gold,nil,"brush",180,255,true)
+    local cCount=Store.cardCount(app.store.data)
+    btn("cards",276,12,102,34,"配对卡 "..cCount,cCount>0 and "gold" or "ink",nil,nil,14)
+    text(195,57,"成品 "..#s.bag.." 件   ·   青皮 "..#s.sealed.." 颗   ·   成品值 ¥"..P.money(G.total(s)-s.cash),13,white,nil,"bold",366,245,true)
     for i,v in ipairs({{"all","全部"},{"sealed","未开"},{"single","单只"},{"pair","对子"}}) do
-        btn("filter"..i,10+(i-1)*94,y,87,40,v[2],app.filter==v[1] and "gold" or "dark","filter",v[1])
+        btn("filter"..i,12+(i-1)*93,71,87,33,v[2],app.filter==v[1] and "gold" or "dark","filter",v[1],14)
     end
+
     if #layout.slots==0 then
-        P.fill(18,top+14,354,step*2.4,0x1B120D,221,8)
-        text(195,top+step*.76,app.filter=="all" and "藏匣待填" or "暂无这类藏品",28,gold,nil,"brush")
-        line(top+step*1.22,"在市集选「买下入库」可以先存青皮",soft)
-        btn("visitMarket",100,top+step*1.55,190,49,"去挑青皮","jade","market")
+        local ey=layout.top+16
+        local eh=math.max(176,layout.cardY-ey-12)
+        P.plaque(16,ey,358,eh,"board",12)
+        text(195,ey+eh*.32,app.filter=="all" and "藏匣待填" or "暂无这类藏品",28,gold,nil,"brush")
+        line(ey+eh*.55,"在市集选「买下入库」存青皮，或剥净后存入仓库",soft,14)
+        btn("visitMarket",100,ey+eh*.72,190,44,"去挑青皮","jade","market")
+    else
+        for _,slot in ipairs(layout.slots) do
+            local w,x,t,sz=slot.fruit,slot.x,slot.y,slot.size
+            local selected=(layout.selected==slot)
+            local right,bot=x+sz,t+sz
+            local col=selected and gold or (slot.sealed and jade or 0xA88454)
+            -- Clean square frame: full 3D walnut centered inside with minimal corner badge.
+            P.fill(x,t,sz,sz,selected and 0x2F1D0E or 0x160D08,selected and 86 or 52,8)
+            if selected then
+                P.glow(x+sz*.5,t+sz*.5,sz*.56,gold,44)
+                P.polygon({x+7,t,right-7,t,right,t+7,right,bot-7,right-7,bot,x+7,bot,x,bot-7,x,t+7},gold,248,2.4)
+                P.polygon({x+9,t+3,right-9,t+3,right-3,t+9,right-3,bot-9,right-9,bot-3,x+9,bot-3,x+3,bot-9,x+3,t+9},0xFFE8A8,145,1.0)
+            else
+                P.polygon({x+7,t,right-7,t,right,t+7,right,bot-7,right-7,bot,x+7,bot,x,bot-7,x,t+7},col,165,1.2)
+            end
+            -- Subtle corner badges that never obscure the walnut body.
+            if slot.sealed then
+                P.fill(right-38,t+4,34,17,0x104A3B,230,4)
+                text(right-21,t+12.5,"未开",10.5,jade,nil,"bold",32)
+            elseif w.b then
+                local pct=D.pairPct(w)
+                local bCol=pct>=95.5 and 0x8F530B or 0x134B3C
+                local tCol=pct>=95.5 and 0xFFE9A3 or jade
+                P.fill(right-46,t+4,42,17,bCol,236,4)
+                text(right-25,t+12.5,string.format("%.0f%%",pct),11,tCol,nil,"bold",40)
+                if slot.better then
+                    P.fill(x+4,t+4,38,17,0x9B2B1C,238,4)
+                    text(x+23,t+12.5,"↑换伴",10,0xFFE9A3,nil,"bold",36)
+                end
+            elseif w.reserved then
+                P.fill(right-38,t+4,34,17,0x4B3316,232,4)
+                text(right-21,t+12.5,"核实",10.5,gold,nil,"bold",32)
+            end
+            P.hit("catSlot"..slot.slotIndex,x,t,sz,sz,"selectCatalog",slot.slotIndex)
+        end
     end
-    for _,slot in ipairs(layout.slots) do
-        local w,idx,x,t,height=slot.fruit,slot.idx,slot.x,slot.y,slot.height
-        local right=x+182
-        local col=slot.sealed and jade or gold
-        -- The window on the left is transparent to the real 3D walnut.
-        P.fill(x,t,182,height,0x190D06,36,6)
-        P.fill(x+71,t+1,110,height-2,slot.sealed and 0x113A30 or 0x301E12,245,5)
-        P.polygon({x+6,t,right-6,t,right,t+6,right,t+height-6,right-6,t+height,x+6,t+height,x,t+height-6,x,t+6},col,173,1.1)
-        P.line(x+71,t+4,x+71,t+height-4,col,.8,122)
-        local cx=x+126
-        text(cx,t+height*.24,D.title(w.a or w),15,white,nil,"serif",101)
-        local info=slot.sealed and string.format("未开 %.1f mm",w.outer) or w.b and w.grade or D.grade(w)
-        if not slot.sealed then
-            local a=w.a or w
-            if a.airUntil or a.furrow or w.b and (w.b.airUntil or w.b.furrow) then
-                info=Care.label(w).." · "..(w.b and "一对" or "单只")
+
+    -- Compact pager bar directly below the square grid.
+    local py=layout.pagerY+13
+    if pages>1 then
+        if app.catalogPage>1 then P.arrow("prev",42,py,"catalogPrev") end
+        if app.catalogPage<pages then P.arrow("next",348,py,"catalogNext") end
+        text(195,py,"第 "..app.catalogPage.." / "..pages.." 页   ·   共 "..layout.total.." 件",13,soft,nil,"bold",240)
+    elseif layout.total>0 then
+        text(195,py,"共 "..layout.total.." 件藏品   ·   点选方格查看详情",13,soft,nil,nil,340)
+    end
+
+    -- Unified fixed detail card below the grid for the currently selected walnut.
+    local cy,ch=layout.cardY,layout.cardH
+    P.plaque(12,cy,366,ch,"board",12)
+    local sel=layout.selected
+    if not sel then
+        text(195,cy+ch*.44,"选一颗核桃查看详情与操作",17,soft,nil,"serif",320)
+        text(195,cy+ch*.64,"单只可试配找对，对子可实时换伴提升匹配度",13,soft,nil,nil,330)
+        return
+    end
+    local w=sel.fruit
+    local btnY=cy+ch-54
+    if sel.sealed then
+        local gInfo=D.guaranteeInfo(w)
+        text(26,cy+26,D.title(w),22,white,"l","serif",176)
+        local tagCol=w.guarantee==2 and 0x8F530B or w.guarantee==1 and 0x165B47 or 0x7A2B20
+        P.fill(26+math.min(165,utf8.len(D.title(w))*20)+8,cy+15,62,22,tagCol,235,5)
+        text(26+math.min(165,utf8.len(D.title(w))*20)+39,cy+26,gInfo.short,12,0xFFF0C4,nil,"bold",58)
+        text(364,cy+26,"¥ "..P.money(w.cost),19,gold,"r","bold",110)
+        P.line(24,cy+47,366,cy+47,gold,1,58)
+        text(26,cy+66,string.format("青皮外径 %.1f mm   ·   重 %d g   ·   %s",w.outer,w.grams,w.clue),13.5,white,"l","bold",338)
+        text(26,cy+91,"外观："..w.skin.."   ·   原封保存，内部品相不变",13,soft,"l",nil,338)
+        text(26,cy+115,gInfo.name.."："..gInfo.rule,13,w.guarantee==2 and gold or jade,"l","bold",338)
+        btn("catOpenGreen",24,btnY,342,44,"取出开皮（已付，不重复扣款）","lacquer","openStoredDirect",sel.idx,15)
+    elseif w.b then
+        local pct=D.pairPct(w)
+        local pctCol=pct>=95.5 and gold or jade
+        text(26,cy+25,D.title(w.a).." · "..w.grade,20,white,"l","serif",218)
+        P.fill(248,cy+13,118,24,pct>=95.5 and 0x6E3E0B or 0x134B3C,238,6)
+        text(307,cy+25,string.format("匹配度 %.1f%%",pct),13.5,pctCol,nil,"bold",112)
+        P.line(24,cy+46,366,cy+46,gold,1,58)
+        local de=math.abs(w.a.edge-w.b.edge)
+        local db=math.abs(w.a.belly-w.b.belly)
+        local dh=math.abs(w.a.height-w.b.height)
+        text(26,cy+62,"合价 ¥"..P.money(w.value).."（×"..string.format("%.2f",w.mult or 1).."  ·  多赚 +"..P.money(w.gain).."）",14.5,gold,"l","bold",338)
+        text(26,cy+85,string.format("三围差：边 %.1f  肚 %.1f  高 %.1f mm   ·   %s",de,db,dh,Care.label(w)),13,white,"l",nil,338)
+        if sel.better then
+            P.fill(24,cy+103,342,26,0x5E2812,225,6)
+            text(195,cy+116,string.format("发现更绝配！库中单只换伴可达 %.1f%%（+%.1f%%）",sel.better.newPair.matchPct,sel.better.deltaPct),12.5,0xFFE8A6,nil,"bold",332)
+        else
+            text(26,cy+114,w.card and "配对卡天造双生 · 已达 100% 满配" or "进入对子台可细看叠比，也可随时拆对换伴重配",12.5,soft,"l",nil,338)
+        end
+        btn("catCare",24,btnY,104,44,"盘玩养护","jade","catalogCare",sel.idx,14)
+        btn("catPair",136,btnY,116,44,sel.better and "换伴提配 ↑" or (w.card and "鉴赏对子" or "对子/换伴"),sel.better and "gold" or "ink","selectStock",sel.idx,14)
+        btn("catSell",260,btnY,106,44,"卖一对","lacquer","catalogSell",sel.idx,14)
+    else
+        local cands=G.candidates(s,w,sel.idx,false)
+        local bestPct=0
+        local validCount=0
+        for _,c in ipairs(cands) do
+            if c.pair then
+                validCount=validCount+1
+                if c.pct>bestPct then bestPct=c.pct end
             end
         end
-        text(cx,t+height*.50,w.reserved and "配对核实中" or info,13,soft,nil,nil,103)
-        text(cx,t+height*.76,slot.sealed and "取出开皮 ›" or P.money(w.value).." 金",15,col,nil,"bold",100)
-        P.hit((slot.sealed and "green" or "stock")..idx,x,t,182,height,slot.sealed and "selectGreen" or "selectStock",idx)
+        text(26,cy+25,D.title(w).." · "..D.grade(w),20,white,"l","serif",230)
+        text(364,cy+25,"¥ "..P.money(w.value),20,gold,"r","bold",112)
+        P.line(24,cy+46,366,cy+46,gold,1,58)
+        text(26,cy+64,string.format("边 %.1f   肚 %.1f   高 %.1f mm   ·   %.1f g",w.edge,w.belly,w.height,w.weight),13.5,white,"l","bold",338)
+        text(26,cy+88,D.reason(w).."   ·   "..Care.label(w),13,soft,"l",nil,338)
+        if w.reserved then
+            text(26,cy+114,"配对卡核实中，完成后将自动合成双生绝配",13,gold,"l","bold",338)
+        elseif validCount>0 then
+            P.fill(24,cy+104,342,24,0x103D31,225,5)
+            text(195,cy+116,string.format("库中有 %d 颗可试配单只（最高契合 %.1f%%）· 去试配比一比！",validCount,bestPct),12.5,jade,nil,"bold",332)
+        else
+            text(26,cy+114,D.validForPair(w) and "暂无库内可配单只，可去成品摊寻伴或继续开青皮" or "此果有硬伤或未熟透，单只折现或盘玩收藏",12.5,soft,"l",nil,338)
+        end
+        btn("catCare",24,btnY,104,44,"盘玩养护",w.reserved and "dull" or "jade","catalogCare",sel.idx,14)
+        btn("catMatch",136,btnY,116,44,validCount>0 and "去试配找对" or "鉴赏详情",validCount>0 and "gold" or "ink","catalogMatch",sel.idx,14)
+        btn("catSell",260,btnY,106,44,"卖出 ¥"..P.money(w.value),w.reserved and "dull" or "lacquer","catalogSell",sel.idx,14)
     end
-    P.fill(0,h-145,390,72,0x160F0A,228)
-    if app.catalogPage>1 then P.arrow("prev",35,h-119,"catalogPrev") end
-    if app.catalogPage<pages then P.arrow("next",353,h-119,"catalogNext") end
-    text(104,h-119,app.catalogPage.." / "..pages,15,soft)
-    btn("cards",168,h-141,146,44,"配对卡  "..Store.cardCount(app.store.data),"ink")
 end
 local function prefs(app)
     local y=box(app,"设置",526)

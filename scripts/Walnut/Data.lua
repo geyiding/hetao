@@ -314,22 +314,68 @@ function D.basket(s)
     for _,w in ipairs(a) do w.stallEvent=s.event end
     return a
 end
-function D.pair(a,b,perks)
-    if not a or not b or a==b or a.b or b.b then return nil,"先挑两颗单只" end
-    if a.retail and b.retail then return nil,"至少要有一颗自己开的核桃" end
-    if a.type~=b.type then return nil,"品种不同" end
-    if a.ribs~=b.ribs or (a.shortRib or false)~=(b.shortRib or false) then return nil,"棱数不同" end
-    if not D.validForPair(a) or not D.validForPair(b) then return nil,"有硬伤或未熟透，不能配对" end
+function D.matchScore(a,b)
+    if not a or not b or a==b or a.b or b.b then return 0,nil,"先挑两颗单只" end
+    if a.retail and b.retail then return 0,nil,"至少要有一颗自己开的核桃" end
+    if a.type~=b.type then return 0,nil,"品种不同，无法配对" end
+    if a.ribs~=b.ribs or (a.shortRib or false)~=(b.shortRib or false) then return 0,nil,"棱形不同，无法配对" end
+    if not D.validForPair(a) or not D.validForPair(b) then return 0,nil,"有硬伤或未熟透，不能配对" end
     local de,db,dh,dw=abs(a.edge-b.edge),abs(a.belly-b.belly),abs(a.height-b.height),abs(a.weight-b.weight)
+    local dt=abs((a.tone or .5)-(b.tone or .5))
+    local se=28*clamp(1-(de/1.85)^1.15,0,1)
+    local sb=22*clamp(1-(db/2.25)^1.15,0,1)
+    local sh=22*clamp(1-(dh/2.25)^1.15,0,1)
+    local sw=10*clamp(1-(dw/3.25)^1.10,0,1)
+    local sp=a.pattern==b.pattern and 10 or (abs((a.pattern or 1)-(b.pattern or 1))==1 and 4.5 or 1.5)
+    local st=8*clamp(1-dt/.45,0,1)
+    local pct=tenth(clamp(se+sb+sh+sw+sp+st,10,100))
+    if (a.cardMate or b.cardMate) and de<.05 and db<.05 and dh<.05 then pct=100.0 end
+    local dims={
+        {key="edge",name="边宽",diff=de,score=se/28},
+        {key="belly",name="肚宽",diff=db,score=sb/22},
+        {key="height",name="桩高",diff=dh,score=sh/22},
+        {key="weight",name="克重",diff=dw,score=sw/10},
+        {key="pattern",name="筋纹",same=a.pattern==b.pattern,score=sp/10},
+        {key="tone",name="皮色",diff=dt,score=st/8},
+    }
     local diff=de+db+dh
-    if de>1.81 or db>2.21 or dh>2.21 or diff>4.21 or dw>3.21 then return nil,"尺寸或分量相差太大" end
-    local match=a.pattern==b.pattern and abs(a.tone-b.tone)<.24
-    local grade,mult="顺手对",1.40
-    if diff<2.41 and max(de,db,dh)<1.01 and dw<2.01 then grade,mult="上品佳配",2.02 end
-    if diff<1.31 and max(de,db,dh)<.61 and dw<1.21 and match then grade,mult="六面精配",3.15 end
-    if a.ribs>2 then mult=mult+.5 end
+    if de>1.81 or db>2.21 or dh>2.21 or diff>4.21 or dw>3.21 then
+        return pct,dims,"尺寸或分量相差太大"
+    end
+    return pct,dims,nil
+end
+function D.pairPct(p)
+    if not p or not p.b then return 0 end
+    if p.card then return 100.0 end
+    if p.matchPct then return p.matchPct end
+    local pct=D.matchScore(p.a,p.b)
+    return pct>0 and pct or 90.0
+end
+function D.pair(a,b,perks)
+    local pct,dims,reason=D.matchScore(a,b)
+    if reason then return nil,reason,pct,dims end
+    local grade,mult
+    if pct>=98.5 then
+        grade="双生绝配"
+        mult=4.30+(pct-98.5)*.40
+    elseif pct>=95.5 then
+        grade="天作之合"
+        mult=3.45+(pct-95.5)*.28
+    elseif pct>=90.0 then
+        grade="六面精配"
+        mult=2.65+(pct-90.0)*.145
+    elseif pct>=82.0 then
+        grade="上品佳配"
+        mult=1.85+(pct-82.0)*.10
+    else
+        grade="顺手对"
+        mult=1.35+max(0,pct-68)*.035
+    end
+    if a.ribs>2 then mult=mult+.55 end
+    mult=math.floor(mult*100+.5)/100
     local sum=a.value+b.value
-    return {a=a,b=b,grade=grade,mult=mult,value=round(sum*mult),cost=a.cost+b.cost,gain=round(sum*mult)-sum}
+    local val=round(sum*mult)
+    return {a=a,b=b,grade=grade,mult=mult,matchPct=pct,value=val,cost=a.cost+b.cost,gain=val-sum,dims=dims},nil,pct,dims
 end
 -- Finished singles have a dealer spread. Only a match with a player's own single earns a premium.
 function D.shop(s)

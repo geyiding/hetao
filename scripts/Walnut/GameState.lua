@@ -177,9 +177,77 @@ function G.bestMatch(s,w)
     local best,idx=nil,nil
     for i,a in ipairs(s.bag) do
         local p=D.pair(a,w,s.perks)
-        if p and (not best or p.gain>best.gain) then best,idx=p,i end
+        if p and (not best or p.matchPct>best.matchPct or (p.matchPct==best.matchPct and p.gain>best.gain)) then best,idx=p,i end
     end
     return idx,best
+end
+-- List candidate partners in bag for single w (same variety singles first, then other singles).
+function G.candidates(s,w,excludeIdx,fromShop)
+    ---@type table[]
+    local out={}
+    if not w or w.b then return out end
+    for i,a in ipairs(s.bag) do
+        if not a.b and not a.reserved and (fromShop and not a.retail or not fromShop and i~=excludeIdx) then
+            local p,reason,pct=D.pair(a,w,s.perks)
+            if p or a.type==w.type then
+                out[#out+1]={idx=i,fruit=a,pair=p,pct=p and p.matchPct or pct or 0,reason=reason}
+            end
+        end
+    end
+    table.sort(out,function(x,y)
+        if (x.pair~=nil)~=(y.pair~=nil) then return x.pair~=nil end
+        return x.idx<y.idx
+    end)
+    return out
+end
+-- Check whether any single in bag can achieve a strictly higher matchPct with either half of an existing pair.
+function G.betterForPair(s,pairIdx)
+    local p=s.bag[pairIdx]
+    if not p or not p.b or p.card or p.reserved then return nil end
+    local oldPct=D.pairPct(p)
+    local best=nil
+    for i,v in ipairs(s.bag) do
+        if i~=pairIdx and not v.b and not v.reserved then
+            for side=1,2 do
+                local keeper=side==1 and p.a or p.b
+                local np=D.pair(keeper,v,s.perks)
+                if np and np.matchPct>oldPct+.05 then
+                    if not best or np.matchPct>best.newPair.matchPct then
+                        best={singleIdx=i,keepSide=side,newPair=np,oldPct=oldPct,deltaPct=math.floor((np.matchPct-oldPct)*10+.5)/10}
+                    end
+                end
+            end
+        end
+    end
+    return best
+end
+-- Split a player-matched pair back into its two singles so they can be re-paired with better mates.
+function G.split(s,i)
+    if s.stage~="market" then return false end
+    local p=s.bag[i]
+    if not p or not p.b or p.card or p.reserved then return false end
+    if not s.business and #s.bag+1>52 then return false end
+    table.remove(s.bag,i)
+    s.bag[#s.bag+1]=p.a
+    s.bag[#s.bag+1]=p.b
+    return true
+end
+-- Replace one walnut in an existing pair with a better-matching single from the bag; return old mate to bag.
+function G.recombine(s,pairIdx,keepSide,singleIdx)
+    if s.stage~="market" or pairIdx==singleIdx then return nil end
+    local p,v=s.bag[pairIdx],s.bag[singleIdx]
+    if not p or not p.b or p.card or p.reserved or not v or v.b or v.reserved then return nil end
+    local keeper=keepSide==1 and p.a or p.b
+    local dropped=keepSide==1 and p.b or p.a
+    local np=D.pair(keeper,v,s.perks)
+    if not np then return nil end
+    table.remove(s.bag,math.max(pairIdx,singleIdx))
+    table.remove(s.bag,math.min(pairIdx,singleIdx))
+    s.bag[#s.bag+1]=dropped
+    s.bag[#s.bag+1]=np
+    if not s.star or np.value>s.star.value then s.star=np end
+    record(s,np.value-np.cost,D.title(keeper).." · "..np.grade)
+    return #s.bag
 end
 -- A rescue never credits an arena run, nor can it be claimed with saleable stock.
 function G.rescue(s)
@@ -193,9 +261,9 @@ function G.cardPair(a)
     local b={}
     for k,v in pairs(a) do if k~="reserved" and k~="rub" then b[k]=v end end
     b.cost,b.seed,b.cardMate=0,a.seed%98000+1,true
-    local mult=a.ribs>2 and 3.65 or 3.15
+    local mult=a.ribs>2 and 5.45 or 4.90
     local value=math.floor(2*a.value*mult+.5)
-    return {a=a,b=b,grade="六面精配",mult=mult,value=value,cost=a.cost,gain=value-2*a.value,card=true}
+    return {a=a,b=b,grade="双生绝配",mult=mult,matchPct=100.0,value=value,cost=a.cost,gain=value-2*a.value,card=true}
 end
 function G.applyTicket(s,token)
     if not s.business or not token then return false end
