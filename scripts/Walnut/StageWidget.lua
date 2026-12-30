@@ -91,11 +91,19 @@ function Stage.init()
     Stage.actors={actor(s),actor(s),actor(s)}
     -- This is numeric vertex data. Read the original bytes without sRGB
     -- conversion, mip generation or texture quality scaling.
-    Stage.relief=Texture2D:new()
-    Stage.relief:SetNumLevels(1)
-    Stage.relief:SetSRGB(false)
-    Stage.relief:SetFilterMode(FILTER_NEAREST)
-    Stage.relief:SetData(cache:GetResource("Image","Textures/ShellRelief.png"),false)
+    local reliefImg=cache:GetResource("Image","Textures/ShellRelief.png")
+    if reliefImg then
+        Stage.relief=Texture2D:new()
+        Stage.relief:SetNumLevels(1)
+        Stage.relief:SetSRGB(false)
+        Stage.relief:SetFilterMode(FILTER_NEAREST)
+        Stage.relief:SetData(reliefImg,false)
+    else
+        Stage.relief=cache:GetResource("Texture2D","Textures/ShellRelief.png")
+        if Stage.relief then
+            Stage.relief:SetFilterMode(FILTER_NEAREST)
+        end
+    end
     Stage.mask=Image:new()
     Stage.mask:SetSize(Rub.W+1,Rub.H+1,4)
     Stage.texture=Texture2D:new()

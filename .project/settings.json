@@ -21,7 +21,10 @@
       "../assets",
       "../scripts"
     ],
-    "asset_ignores": []
+    "asset_ignores": [],
+    "texture_cooking_ignores": [
+      "Textures/ShellRelief.png"
+    ]
   },
   "@runtime": {
     "multiplayer": {
