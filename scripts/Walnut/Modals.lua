@@ -89,7 +89,7 @@ local function arena(app)
     end
     P.line(195,y+10,195,y+gap*1.88-10,gold,1,84)
     line(y+gap*2.68,"每天不限场次，只取最高单局净盈利",white)
-    line(y+gap*3.47,"本金 1,000，每局独立，不动经营仓库",soft)
+    line(y+gap*3.47,"系统配发 1,000 筹码，离场仅记战绩，不进经营余额",soft)
     P.rule(y+gap*4.15,317)
     line(y+gap*4.99,"日榜第一名   奖励配对卡 × 1",gold,19)
     line(y+gap*5.80,"北京时间零点换榜，次日联网自动核发",soft,14)

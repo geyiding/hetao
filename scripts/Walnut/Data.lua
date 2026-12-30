@@ -291,6 +291,9 @@ function D.fruit(s,typ,band,finished)
     end
     w.guarantee=guarantee
 
+    local biz=s.business==true
+    local newbie=biz and (s.opened or 0)<3
+
     -- 2. Husk maturity color & real kernel maturity (0=熟透, 1=夹生, 2=糠籽)
     if finished then
         w.tint=range(s,.55,.85)
@@ -299,22 +302,31 @@ function D.fruit(s,typ,band,finished)
         -- 保熟 / 保三棱老树货：外观黄绿偏熟，熟透率高，保留小概率漏网触发赔付
         w.tint=range(s,.50,.88)
         local rRoll=D.rand(s)
-        w.ripe=rRoll<.02 and 2 or rRoll<.075 and 1 or 0
+        local kRate=biz and .012 or .02
+        local uRate=biz and .050 or .075
+        w.ripe=rRoll<kRate and 2 or rRoll<uRate and 1 or 0
     else
         -- 不保熟毛果：混杂早摘嫩翠绿青皮与熟青皮，玩家可看色泽和重量分辨！
-        local young=chance(s,.46)
+        local youngRate=newbie and .24 or biz and .36 or .46
+        local young=chance(s,youngRate)
         w.tint=young and range(s,.14,.42) or range(s,.48,.84)
         local rRoll=D.rand(s)
         if young then
-            w.ripe=rRoll<.09 and 2 or rRoll<.41 and 1 or 0
+            local kRate=biz and .055 or .09
+            local uRate=biz and .30 or .41
+            w.ripe=rRoll<kRate and 2 or rRoll<uRate and 1 or 0
         else
-            w.ripe=rRoll<.035 and 2 or rRoll<.105 and 1 or 0
+            local kRate=biz and .020 or .035
+            local uRate=biz and .070 or .105
+            w.ripe=rRoll<kRate and 2 or rRoll<uRate and 1 or 0
         end
     end
 
     -- 3. Physical husk blemishes strictly coupled with internal yinpi & wormhole!
-    local bruiseRate=clamp(v.risk*.58+(event==3 and .18 or 0),.08,.48)
-    local pinholeRate=clamp(v.risk*.26+(typ==6 and .06 or 0),.04,.22)
+    local bScale=newbie and .65 or biz and .82 or 1.0
+    local pScale=newbie and .60 or biz and .80 or 1.0
+    local bruiseRate=clamp((v.risk*.58+(event==3 and .18 or 0))*bScale,.06,.48)
+    local pinholeRate=clamp((v.risk*.26+(typ==6 and .06 or 0))*pScale,.03,.22)
     local huskBruise=(not finished) and chance(s,bruiseRate) or false
     local huskPinhole=(not finished) and (not huskBruise) and chance(s,pinholeRate) or false
     w.huskBruise=huskBruise
@@ -342,7 +354,8 @@ function D.fruit(s,typ,band,finished)
             defect=1 -- 青皮背面淤斑渗入壳内成阴皮（其余 32% 仅表皮擦伤未渗入）
         else
             -- 暗裂（外皮不可见真暗雷，夹生果更易裂）与黄尖（嫩果高发）
-            local crackChance=clamp(v.risk*.34+(w.ripe==1 and .10 or 0)+(heavy and -.02 or .02),.04,.28)
+            local cScale=newbie and .55 or biz and .78 or 1.0
+            local crackChance=clamp((v.risk*.34+(w.ripe==1 and .10 or 0)+(heavy and -.02 or .02))*cScale,.03,.28)
             local yellowChance=(w.tint<.46 or w.ripe==1) and (typ==1 and .28 or .18) or (typ==1 and .09 or .04)
             local roll=D.rand(s)
             if roll<crackChance then
@@ -412,7 +425,10 @@ function D.fruit(s,typ,band,finished)
         sticker=max(sticker*1.60,expectedGambling*range(s,.90,1.12))
     end
 
-    w.cost=round(sticker*(event==3 and .85 or 1))
+    -- Business mode market gives regular-buyer wholesale pricing so newcomers can grow steadily,
+    -- while Arena mode keeps strict hard-core odds for leaderboard competition.
+    local bizDiscount=biz and .84 or 1.0
+    w.cost=round(sticker*bizDiscount*(event==3 and .85 or 1))
     local wTag=heavy and "压手" or (w.ripe==2 or defect==4) and "明显发轻" or "偏轻"
     local sTag=bulge and "侧面鼓棱" or form<0 and "底宽桩矮" or "两肩饱满"
     w.clue=wTag.."，"..sTag
