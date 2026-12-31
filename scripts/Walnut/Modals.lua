@@ -104,9 +104,21 @@ local function cards(app)
     local count=Store.cardCount(d)
     local y=box(app,"配对卡",502)
     line(y+101,"持有 "..count.." 张    ·    日榜第一名次日获得",gold,16)
-    line(y+132,"选择仓库单只，生成匹配核桃并直接成对",soft,14)
+    line(y+132,"按估价从高到低排序，选一颗生成绝配成对",soft,13.5)
     local picks={}
-    for i,w in ipairs(d.business.bag) do if G.canCard(w) then picks[#picks+1]=i end end
+    for i,w in ipairs(d.business.bag) do
+        if G.canCard(w) then
+            local live=Care.appraise(w)
+            local cp=G.cardPair(w)
+            local pairedVal=cp and Care.appraise(cp) or live
+            picks[#picks+1]={idx=i,w=w,price=live,paired=pairedVal}
+        end
+    end
+    table.sort(picks,function(a,b)
+        if a.price~=b.price then return a.price>b.price end
+        if a.paired~=b.paired then return a.paired>b.paired end
+        return a.idx<b.idx
+    end)
     if d.pending then
         line(y+236,"上次的配对正在核实",white,19)
         line(y+276,app.rank.status,soft)
@@ -121,15 +133,17 @@ local function cards(app)
         local pages=math.ceil(#picks/4)
         app.cardPage=math.min(app.cardPage or 1,pages)
         for j=1,4 do
-            local idx=picks[(app.cardPage-1)*4+j]
-            if idx then
-                local w=d.business.bag[idx]
+            local entry=picks[(app.cardPage-1)*4+j]
+            if entry then
+                local idx,w=entry.idx,entry.w
                 local t=y+157+(j-1)*66
-                P.plaque(38,t,314,57,"ink")
-                text(51,t+17,D.title(w).."   "..D.grade(w),15,gold,"l","bold",232)
-                text(51,t+39,string.format("边 %.1f    肚 %.1f    高 %.1f mm",w.edge,w.belly,w.height),13,white,"l",nil,228)
-                P.icon("next",327,t+28,gold)
-                P.hit("mate"..idx,38,t,314,57,"pickCard",idx)
+                P.plaque(34,t,322,58,"ink")
+                text(46,t+17,D.title(w).."  "..D.grade(w),14.5,gold,"l","bold",186)
+                text(330,t+17,"¥"..P.money(entry.price),15.5,0xFFF0A6,"r","bold",92)
+                text(46,t+40,string.format("边%.1f  肚%.1f  高%.1fmm",w.edge,w.belly,w.height),12,white,"l",nil,174)
+                text(330,t+40,"成对 ¥"..P.money(entry.paired),12,jade,"r","bold",112)
+                P.icon("next",343,t+29,gold)
+                P.hit("mate"..idx,34,t,322,58,"pickCard",idx)
             end
         end
         if app.cardPage>1 then P.arrow("prev",79,y+453,"cardsPrev") end
