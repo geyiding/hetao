@@ -3,13 +3,14 @@ local D=require("Walnut/Data")
 local Rub=require("Walnut/Rub")
 local Care=require("Walnut/Care")
 local Telemetry=require("Walnut/Telemetry")
-local G={LIMIT=12,START=2000,LEGACY_START=1000}
+local G={LIMIT=12,START=1000,BIZ_START=2000,LEGACY_START=1000}
 local function bestAffordable(s)
     for _,i in ipairs({2,1,3}) do if s.stock[i].cost<=s.cash then return i end end
     return 1
 end
 function G.new(seed,business)
-    local s={business=business or nil,seed=math.max(1,math.floor(seed)%2147483647),startCash=G.START,cash=G.START,opened=0,stage="market",
+    local startCash=business and G.BIZ_START or G.START
+    local s={business=business or nil,seed=math.max(1,math.floor(seed)%2147483647),startCash=startCash,cash=startCash,opened=0,stage="market",
         pairs=0,bag={},sealed={},shop={},stock={},perks={false,false,false,false,false,false},offers={},
         high=0,highName="",paid=0,sold=0,full=0,rerolled=false,taughtPair=false}
     s.stock=D.basket(s)

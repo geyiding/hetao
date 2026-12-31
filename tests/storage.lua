@@ -120,7 +120,7 @@ end
 GetUserNickname=function(args) args.onSuccess({{userId=100,nickname="核桃藏家"}}) end
 assert(not st:commit())
 local t=S.open(818)
-assert(t.data.best==0 and t.data.business.business and t.data.business.cash==G.START)
+assert(t.data.best==0 and t.data.business.business and t.data.business.cash==G.BIZ_START)
 local rank=R.new(t)
 local function finish(net)
     local s=G.new(943)

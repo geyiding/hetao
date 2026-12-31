@@ -28,7 +28,7 @@ do
     Store.upgrade(copy,123)
     assert(shop.cost==ask and sealed.value==334 and held.value==333)
 end
-assert(biz.cash==G.START and not G.leave(biz))
+assert(biz.cash==G.BIZ_START and run.startCash==G.START and not G.leave(biz))
 -- Legacy save without startCash (1000 start) must remain 100% valid!
 do
     local leg=cjson.decode(cjson.encode(G.new(777,true)))
@@ -49,7 +49,7 @@ for i=1,120 do
     end
     assert(biz.stage=="market" and #biz.stock==3 and G.valid(biz))
 end
-assert(#biz.bag==60 and biz.opened==120 and biz.cash==G.START-120)
+assert(#biz.bag==60 and biz.opened==120 and biz.cash==G.BIZ_START-120)
 assert(old.run.current==opening and run.opened==1)
 assert(not G.applyTicket(run,"receipt") and not G.rescue(run))
 local cardIdx=55
@@ -63,7 +63,7 @@ local prior=biz.cash
 local value=biz.bag[cardIdx].value
 assert(G.sell(biz,cardIdx) and biz.cash==prior+value and G.valid(biz))
 local poor=G.new(942,true)
-poor.cash=0 poor.paid=G.START
+poor.cash=0 poor.paid=G.BIZ_START
 assert(G.rescue(poor) and not G.rescue(poor) and G.canBuy(poor) and G.valid(poor))
 assert(G.strip(run) and G.finishClean(run) and G.dispose(run,true))
 assert(G.leave(run) and #biz.bag==59)

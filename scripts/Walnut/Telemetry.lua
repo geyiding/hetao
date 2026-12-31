@@ -210,7 +210,7 @@ function T.startArenaRun(startCash)
     local attId = T.newAttemptId("arena")
     arenaAttempt_ = {
         id = attId,
-        cost = math.floor(startCash or 2000),
+        cost = math.floor(startCash or 1000),
     }
     safeCall(GameAlgo.TrackLevelStart, {
         level_attempt_id = attId,
@@ -224,7 +224,7 @@ end
 function T.endArenaRun(s, baseCapital)
     local att = arenaAttempt_
     if not att then
-        att = { id = T.newAttemptId("arena"), cost = math.floor(baseCapital or 2000) }
+        att = { id = T.newAttemptId("arena"), cost = math.floor(baseCapital or 1000) }
         safeCall(GameAlgo.TrackLevelStart, {
             level_attempt_id = att.id,
             level_id = "arena_run",
@@ -234,7 +234,7 @@ function T.endArenaRun(s, baseCapital)
         })
     end
     arenaAttempt_ = nil
-    local cap = math.floor(baseCapital or att.cost or 2000)
+    local cap = math.floor(baseCapital or att.cost or 1000)
     local finalAmt = math.floor((s and (s.final or s.cash)) or 0)
     local net = finalAmt - cap
     safeCall(GameAlgo.TrackLevelEnd, {
