@@ -69,8 +69,8 @@ function App:checkCashChange()
     local inArenaBar=(not s.business and s.stage=="market" and self.page=="market" and not self.modal)
     local tx=inArenaBar and 67 or 30
     local ty=inArenaBar and 94 or 32
-    local fxX=inArenaBar and 112 or (self.modal=="catalog" and 195 or 106)
-    local fxY=inArenaBar and 72 or (self.modal=="catalog" and 78 or 56)
+    local fxX=inArenaBar and 126 or (self.modal=="catalog" and 195 or 96)
+    local fxY=inArenaBar and 122 or (self.modal=="catalog" and 94 or (delta>0 and 108 or 96))
     local sx=self.modal=="catalog" and 290 or 195
     local sy=self.modal=="catalog" and (h-112) or (h*.72)
     local coins=delta>0 and (amt>=1000 and 14 or amt>=300 and 10 or 6) or (amt>=400 and 7 or 4)
