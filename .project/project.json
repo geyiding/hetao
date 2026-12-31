@@ -47,7 +47,7 @@
   "dc_publish_sync": {
     "synced": true,
     "dcVersion": "V-20261231",
-    "dcStatus": "INIT",
+    "dcStatus": "WAITING",
     "baseFields": {
       "info.trailer.video_id": null,
       "info.trailer.video_title": null,
@@ -70,7 +70,7 @@
     "baseGameplayDemoVideoId": 6413195
   },
   "metadata": {
-    "updated_at": "2026-12-31T05:15:24.900Z",
+    "updated_at": "2026-12-31T05:16:22.884Z",
     "promo_dependent_hash": "4c968448ae6236a1308a28163c27d687"
   },
   "test_qrcode": {
