@@ -31,9 +31,13 @@ function A.header(app)
         return
     end
     local p=G.total(s)-G.baseCapital(s)
+    local roll=app.cashRoll
+    local pulse=roll and math.sin(math.min(1,roll.t/roll.dur)*math.pi) or 0
+    local shownCash=math.floor((app.cashDisplay or s.cash)+.5)
+    local cashCol=pulse>0 and (roll.dir>0 and 0xA8FFD4 or 0xFF9688) or white
     P.fill(10,55,370,63,0x071624,225,7)
     text(67,70,"可用本金",13,P.soft)
-    text(67,94,P.money(s.cash),21,white,nil,"bold",104)
+    text(67,94,P.money(shownCash),math.floor(21+2.5*pulse+.5),cashCol,nil,"bold",104)
     P.line(126,64,126,107,0xDDB675,1,98)
     text(192,70,"预计净盈利",13,P.soft)
     text(192,94,P.signed(p),22,p>=0 and P.jade or P.red,nil,"bold",116)

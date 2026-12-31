@@ -54,8 +54,15 @@ end
 local function top(app)
     local s=app.s
     P.fade(0,0,390,124,0x160F09,207,0)
-    P.coin(30,32,13)
-    text(51,30,money(s.cash),29,gold,"l","bold",116,255,true)
+    local roll=app.cashRoll
+    local pulse=roll and sin(min(1,roll.t/roll.dur)*math.pi) or 0
+    local shown=math.floor((app.cashDisplay or s.cash)+.5)
+    local coinCol=pulse>0 and (roll.dir>0 and 0xFFF4B0 or 0xFF8B7B) or gold
+    if pulse>0 then
+        P.glow(30,32,20+10*pulse,roll.dir>0 and 0xFFE578 or 0xFF6B5B,math.floor(110*pulse))
+    end
+    P.coin(30,32,13+1.8*pulse)
+    text(51,30,money(shown),math.floor(29+3.5*pulse+.5),coinCol,"l","bold",120,255,true)
     local count=s.opened
     local opening=s.stage=="knife" or s.stage=="window" or s.stage=="clean"
     if s.stage=="market" then
@@ -863,11 +870,12 @@ function U.draw(vg,app)
     local base,r,cy=Stage.layout(h)
     local act=h-145
     local y=h*.546
-    if app.modal=="catalog" then Modals.draw(app) dock(app) P.endFrame() return end
+    if app.modal=="catalog" then Modals.draw(app) dock(app) P.cashFx(app) P.endFrame() return end
     if app.booth and app.modal~="arena" and app.modal~="rank" then
         top(app)
         street(app)
         if app.modal then P.count=0 Modals.draw(app) end
+        P.cashFx(app)
         P.endFrame()
         return
     end
@@ -919,6 +927,7 @@ function U.draw(vg,app)
         P.plaque(31,ty-20,328,40,"ink")
         text(195,ty,app.toast,15,white,nil,"bold",307)
     end
+    P.cashFx(app)
     P.endFrame()
 end
 -- Keep the central tray at a phone aspect ratio on wide screens. Continue the wood into the margins.

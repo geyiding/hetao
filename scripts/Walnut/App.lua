@@ -23,6 +23,7 @@ function App.new(st)
     self.radius=.245
     self.face=1
     self.s=self.store.data.business
+    self:syncCashAnchor()
     self.rank=Rank.new(self.store)
     local active=self.s.current
     local q=active and active.rub and active.rub.rotation
@@ -33,6 +34,57 @@ end
 function App:message(str)
     self.toast=str
     self.toastTime=1.78
+end
+-- Keep money-change animation anchored to the active mode without false triggers on mode switch/reset.
+function App:syncCashAnchor()
+    local c=(self.s and self.s.cash) or 0
+    self.cashTrackState=self.s
+    self.cashLast=c
+    self.cashDisplay=c
+    self.cashRoll=nil
+    self.cashFxList={}
+end
+function App:checkCashChange()
+    local s=self.s
+    if not s then return end
+    if self.cashTrackState~=s then
+        self:syncCashAnchor()
+        return
+    end
+    local nowCash=s.cash or 0
+    local prev=self.cashLast
+    if prev==nil then
+        self.cashLast=nowCash
+        self.cashDisplay=nowCash
+        return
+    end
+    local delta=nowCash-prev
+    if delta==0 then return end
+    self.cashLast=nowCash
+    local amt=abs(delta)
+    local dur=amt>=500 and .48 or .32
+    self.cashRoll={from=self.cashDisplay or prev,to=nowCash,t=0,dur=dur,dir=delta>0 and 1 or -1}
+    -- Choose target coin badge position based on active screen (business top-left vs arena capital bar).
+    local h=self.h or 844
+    local inArenaBar=(not s.business and s.stage=="market" and self.page=="market" and not self.modal)
+    local tx=inArenaBar and 67 or 30
+    local ty=inArenaBar and 94 or 32
+    local fxX=inArenaBar and 112 or (self.modal=="catalog" and 195 or 106)
+    local fxY=inArenaBar and 72 or (self.modal=="catalog" and 78 or 56)
+    local sx=self.modal=="catalog" and 290 or 195
+    local sy=self.modal=="catalog" and (h-112) or (h*.72)
+    local coins=delta>0 and (amt>=1000 and 14 or amt>=300 and 10 or 6) or (amt>=400 and 7 or 4)
+    self.cashFxList=self.cashFxList or {}
+    self.cashFxList[#self.cashFxList+1]={
+        delta=delta,t=0,dur=delta>0 and 1.15 or .92,
+        tx=tx,ty=ty,fx=fxX,fy=fxY,sx=sx,sy=sy,coins=coins,
+    }
+    if #self.cashFxList>4 then table.remove(self.cashFxList,1) end
+    if delta>0 then
+        Audio.play(amt>=300 and "cash_big" or "cash",amt>=300 and .86 or .82)
+    else
+        Audio.play("spend",.78)
+    end
 end
 function App:resetView()
     if self.bench then Bench.cancel(self) self.bench=nil end
@@ -359,6 +411,7 @@ function App:switchMode(s)
     self:cancelPointer()
     Ads.dispose()
     self.s=s
+    self:syncCashAnchor()
     self:go("market")
     self.fx=nil
     local q=s.current and s.current.rub and s.current.rub.rotation
@@ -488,7 +541,7 @@ function App:act(k,i)
     elseif k=="home" then
         self:switchMode(st.data.business)
     elseif k=="rescue" then
-        if G.rescue(s) then changed=true self:message("周转金已补至 150 金币") cue="cash" end
+        if G.rescue(s) then changed=true self:message("周转金已补至 150 金币") cue=nil end
     elseif k=="catalog" and s.business then
         local keepFruit=(self.page=="bag" and s.bag[self.index]) or nil
         self:openCatalog(nil,keepFruit)
@@ -547,7 +600,7 @@ function App:act(k,i)
             self.catalogFruit=nil
             if val>0 then
                 self:message("已卖出，进账 ¥"..val)
-                cue="cash"
+                cue=nil
             else
                 self:message("已丢弃废果")
                 cue="slide"
@@ -589,7 +642,7 @@ function App:act(k,i)
         if G.buy(s,s.selected,true) then
             Telemetry.milestone("new_user","买下首颗青皮")
             self:resetView() self:message("原封存入仓库，另两颗还在摊上")
-            self.lock=.36 changed=true cue="pick"
+            self.lock=.36 changed=true cue=nil
         end
     elseif k=="stash" then
         local stashedFruit=s.current
@@ -622,7 +675,7 @@ function App:act(k,i)
             end
             self.openOrigin="market"
             self:resetView()
-            changed=true cue="pick" self.lock=.26
+            changed=true cue=nil self.lock=.26
         end
     elseif k=="face" then
         if i==5 then self.overlay=not self.overlay else self.face=i end
@@ -704,8 +757,7 @@ function App:act(k,i)
                     for _,w in ipairs(s.shop) do if G.bestMatch(s,w) then found=true break end end
                     self:message(found and "成品摊有能配对的，去比一比" or s.business and "已存入仓库" or "已收入核桃匣")
                 elseif dealPrice>0 then
-                    cue="cash"
-                    self:startFx("cash",.25,dealPrice>=500 and 16 or dealPrice>=120 and 11 or 7)
+                    cue=nil
                 else
                     -- Discarding a ¥0 waste walnut NEVER plays coin FX or cash audio!
                     cue="slide"
@@ -945,7 +997,7 @@ function App:act(k,i)
             if row and G.order(s,row.slot,row.n,row.w) then
                 self:loadStreet(b.page)
                 self:message("单只已入库")
-                changed=true cue="pick" self.lock=.3
+                changed=true cue=nil self.lock=.3
             end
         elseif self.page=="shop" then
             local _,mateIndex=self:partner()
@@ -953,7 +1005,7 @@ function App:act(k,i)
                 self:go("bag",#s.bag)
                 self.manual=mateIndex
                 self:message("单只已收入核桃匣")
-                changed=true cue="pick" self.lock=.33
+                changed=true cue=nil self.lock=.33
             end
         end
     elseif k=="combine" and self.page=="bag" then
@@ -980,8 +1032,7 @@ function App:act(k,i)
                 self:go(#s.bag>0 and "bag" or "market",max(1,min(self.index,#s.bag)))
             end
             if soldVal>0 then
-                self:startFx("cash",.31,soldVal>=500 and 16 or soldVal>=120 and 11 or 7)
-                cue="cash"
+                cue=nil
             else
                 self:startFx("discard",.20)
                 self:message("已丢弃废果")
@@ -1024,6 +1075,7 @@ function App:act(k,i)
         self.streetPageNumber=1
         self.openOrigin="market"
         self.s=d.business
+        self:syncCashAnchor()
         self:go("market")
         self.fx=nil
         self.lock=.32
@@ -1068,6 +1120,7 @@ function App:act(k,i)
     end
     local unchangedBag=k=="shuffle" or k=="cut" or k=="strip"
     if changed and not st:commit(unchangedBag and "rub" or nil) then self:message(st.status) end
+    self:checkCashChange()
     self:syncPage()
     if cue then Audio.play(cue) end
 end
@@ -1237,6 +1290,27 @@ end
 function App:tick(dt,real)
     self.rank:update(real)
     Ads.tick(dt)
+    self:checkCashChange()
+    if self.cashRoll then
+        local r=self.cashRoll
+        r.t=r.t+dt
+        local u=min(1,r.t/r.dur)
+        local ease=1-(1-u)^3
+        self.cashDisplay=r.from+(r.to-r.from)*ease
+        if u>=1 then
+            self.cashDisplay=r.to
+            self.cashRoll=nil
+        end
+    else
+        self.cashDisplay=self.s and self.s.cash or 0
+    end
+    if self.cashFxList and #self.cashFxList>0 then
+        for i=#self.cashFxList,1,-1 do
+            local fx=self.cashFxList[i]
+            fx.t=fx.t+dt
+            if fx.t>fx.dur then table.remove(self.cashFxList,i) end
+        end
+    end
     if self.paused then return end
     if self.rubDirty and (self.clock-self.rubSince>=2.5 or
         not self.down and self.clock-self.lastGrit>=(self.store.quiet or .4)) then

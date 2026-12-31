@@ -1,5 +1,6 @@
 local A={}
 local files={market="Audio/market.mp3",cut="Audio/cut.mp3",peel="Audio/peel.mp3",cash="Audio/cash.mp3",
+    cash_big="audio/sfx/walnut_cash_big.mp3",spend="audio/sfx/walnut_spend.mp3",
     big="Audio/big.mp3",tap="Audio/tap.wav",pick="Audio/pick.wav",ding="Audio/ding.wav",drop="Audio/drop.wav",slide="Audio/slide.wav"}
 local tracks={}
 local function sound(k)

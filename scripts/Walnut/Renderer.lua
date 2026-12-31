@@ -430,4 +430,104 @@ function P.fx(app,cy,r)
         end
     end
 end
+-- Dedicated top-layer money change FX (independent of gameplay self.fx so it never gets overwritten):
+-- Positive delta: golden coins arc from action area into the coin badge + starburst pulse + floating "+¥xxx" pill.
+-- Negative delta: antique coins toss outward from the coin badge + coral flash + crisp "-¥xxx" float.
+function P.cashFx(app)
+    local list=app.cashFxList
+    if not list or #list==0 then return end
+    for idx=1,#list do
+        local fx=list[idx]
+        local t=fx.t
+        local dur=fx.dur
+        if t<=dur then
+            local delta=fx.delta
+            local gain=delta>0
+            local amt=math.abs(delta)
+            local big=amt>=300
+            local tx,ty=fx.tx,fx.ty
+            local sx,sy=fx.sx,fx.sy
+            if gain then
+                local flyDur=.72
+                local count=fx.coins or 8
+                for i=1,count do
+                    local q=(i*43%97)/97
+                    local delay=(i-1)*.032
+                    local u=max(0,min(1,(t-delay)/(flyDur-delay*.4)))
+                    if u>0 and u<1 then
+                        local e=1-(1-u)^2.2
+                        local arcX=sx+(tx-sx)*e+sin(i*3.7)*72*sin(pi*u)
+                        local arcY=sy+(ty-sy)*e-(96+44*q)*sin(pi*u)
+                        local rad=5.2+q*3.8+(big and 1.2 or 0)
+                        P.glow(arcX,arcY,rad*2.2,0xFFD966,95*sin(pi*u))
+                        P.coin(arcX,arcY,rad)
+                    elseif u>=1 and t-delay<flyDur+.22 then
+                        -- Arrival impact sparkle at coin badge
+                        local imp=(t-delay-flyDur)/.22
+                        local a=225*max(0,1-imp)
+                        local ang=i*2.39996
+                        star(tx+cos(ang)*16*imp,ty+sin(ang)*16*imp,3.0+2.4*(1-imp),a)
+                    end
+                end
+                -- Impact warm glow halo on the coin badge as coins arrive
+                local glowT=max(0,min(1,(t-.26)/.58))
+                if t>.24 and glowT<1 then
+                    local ga=sin(glowT*pi)*(big and 165 or 115)
+                    P.glow(tx,ty,26+24*glowT,big and 0xFFE885 or 0x7CF5BE,ga)
+                    P.circle(tx,ty,13+18*glowT,big and 0xFFF2AA or 0x8EF5C8,ga*.9,1.8*(1-glowT)+.4)
+                end
+                -- Floating "+¥xxx" delta badge
+                local p=t/dur
+                local pop=p<.16 and (.72+.44*sin((p/.16)*pi*.65)) or (1.0+.08*max(0,1-(p-.16)/.24))
+                local alpha=p<.65 and 255 or 255*max(0,1-(p-.65)/.35)
+                local fy=fx.fy-26*(1-(1-p)^2.4)-(idx-1)*18
+                local label="+¥"..P.money(amt)
+                local pw=max(76,#label*11+22)
+                local ph=25
+                local px=fx.fx-pw*.5
+                local py=fy-ph*.5
+                P.fill(px,py,pw,ph,big and 0x5C3408 or 0x0F3D2E,alpha*.90,12)
+                P.polygon({px+6,py,px+pw-6,py,px+pw,py+6,px+pw,py+ph-6,px+pw-6,py+ph,px+6,py+ph,px,py+ph-6,px,py+6},
+                    big and 0xFFE580 or 0x6EF0B8,alpha*.95,1.4)
+                P.text(fx.fx,fy,label,math.floor((big and 18 or 16.5)*pop+.5),big and 0xFFF4B8 or 0x9DFFCF,nil,"bold",pw-8,alpha,true)
+            else
+                -- Spending coins: crisp coins toss out from wallet badge + coral pulse + "-¥xxx" float
+                local tossDur=.54
+                local count=fx.coins or 5
+                for i=1,count do
+                    local q=(i*37%89)/89
+                    local delay=(i-1)*.028
+                    local u=max(0,min(1,(t-delay)/tossDur))
+                    if u>0 and u<1 then
+                        local ang=.35+(i-1)*.38+q*.25
+                        local dist=(28+58*q)*u
+                        local cx=tx+cos(ang)*dist
+                        local cy=ty+sin(ang)*dist*.65+u*u*(54+36*q)
+                        local a=235*(1-u)*(1-u)
+                        local rad=(4.6+2.6*q)*(1-.25*u)
+                        P.glow(cx,cy,rad*1.8,0xFF9A68,a*.42)
+                        if a>35 then P.coin(cx,cy,rad) end
+                    end
+                end
+                if t<.36 then
+                    local f=1-t/.36
+                    P.glow(tx,ty,22+14*(1-f),0xFF6B5B,115*f)
+                end
+                local p=t/dur
+                local pop=p<.14 and (.82+.28*(p/.14)) or 1.0
+                local alpha=p<.60 and 255 or 255*max(0,1-(p-.60)/.40)
+                local fy=fx.fy+22*(1-(1-p)^2.2)+(idx-1)*18
+                local label="-¥"..P.money(amt)
+                local pw=max(74,#label*11+20)
+                local ph=24
+                local px=fx.fx-pw*.5
+                local py=fy-ph*.5
+                P.fill(px,py,pw,ph,0x4D1714,alpha*.90,12)
+                P.polygon({px+6,py,px+pw-6,py,px+pw,py+6,px+pw,py+ph-6,px+pw-6,py+ph,px+6,py+ph,px,py+ph-6,px,py+6},
+                    0xFF7B6B,alpha*.92,1.2)
+                P.text(fx.fx,fy,label,math.floor(16*pop+.5),0xFFB0A6,nil,"bold",pw-8,alpha,true)
+            end
+        end
+    end
+end
 return P

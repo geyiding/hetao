@@ -10,7 +10,8 @@
       "Fonts/MarketBrush.ttf",
       "Fonts/MarketSerif.ttf",
       "ui/number_fonts/num_crit.png",
-      "Audio/**"
+      "Audio/**",
+      "audio/**"
     ],
     "default": ["**"]
   }
