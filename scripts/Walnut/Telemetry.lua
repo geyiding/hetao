@@ -51,12 +51,12 @@ function T.newAttemptId(prefix)
     if not attemptRngSeeded_ then
         attemptRngSeeded_ = true
         local okTime, ts = pcall(function()
-            if Time and type(Time.GetTimeSinceEpochMs) == "function" then return Time:GetTimeSinceEpochMs() end
-            if Time and tonumber(Time.systemTime) then return math.floor(tonumber(Time.systemTime) * 1000) end
+            local sys = time and tonumber(time.systemTime) or nil
+            if sys then return math.floor(sys * 1000) end
             return os.time()
         end)
         local addr = tonumber((tostring({}):match("0x(%x+)") or "0"), 16) or 0
-        pcall(math.randomseed, ((okTime and tonumber(ts)) or 0) + addr)
+        pcall(math.randomseed, math.floor(((okTime and tonumber(ts)) or 0) + addr))
     end
     attemptSeq_ = attemptSeq_ + 1
     local function randHex4()
