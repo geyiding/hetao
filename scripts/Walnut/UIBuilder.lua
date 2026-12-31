@@ -977,12 +977,88 @@ function Surface:Render(vg)
     U.draw(vg,self.app)
     nvgRestore(vg)
 end
+function U.syncRenameInput(app)
+    local field=app and app.renameInput
+    if not field then return end
+    local show=(app.modal=="rename") and (not app.bench) and (not app.guide)
+    local dirty=false
+    if show then
+        local r=Modals.RENAME_INPUT
+        local left=(app.ox or 0)+r.x
+        local top=(app.oy or 0)+Modals.renameBoxY(app)+r.dy
+        local disabled=(app.renameBusy==true) or (app.renameUnsupported==true) or (app.store.uid=="guest")
+        if field._walnutLeft~=left or field._walnutTop~=top then
+            field._walnutLeft,field._walnutTop=left,top
+            field:SetStyle({left=left,top=top,width=r.w,height=r.h})
+            dirty=true
+        end
+        if field.props.disabled~=disabled then
+            field:SetDisabled(disabled)
+            if disabled and UI.GetFocus()==field then UI.ClearFocus() end
+        end
+        field.props.error=(app.renameError~=nil)
+        if not field.props.visible then
+            field:SetVisible(true)
+            dirty=true
+        end
+    else
+        if field.props.visible then
+            if UI.GetFocus()==field then UI.ClearFocus() end
+            field:SetVisible(false)
+            dirty=true
+        end
+    end
+    if dirty then UI.Layout() end
+end
 function U.create(app)
     local surface=Surface:new{app=app,position="absolute",left=app.ox,top=app.oy,width=390,height=app.h,pointerEvents="auto"}
     local surround=Surround:new{position="absolute",left=0,top=0,width="100%",height="100%",pointerEvents="none"}
     surround.owner=app
     app.surround=surround
-    local root=UI.Panel{width="100%",height="100%",pointerEvents="box-none",children={surround,surface}}
+    local r=Modals.RENAME_INPUT
+    local renameInput=UI.TextField{
+        position="absolute",
+        left=(app.ox or 0)+r.x,
+        top=(app.oy or 0)+Modals.renameBoxY(app)+r.dy,
+        width=r.w,
+        height=r.h,
+        visible=false,
+        placeholder="输入新昵称（1~8 字）",
+        maxLength=8,
+        fontSize=13,
+        fontFamily="sans",
+        borderRadius=8,
+        paddingHorizontal=12,
+        backgroundColor={26,17,11,245},
+        focusedBgColor={36,24,15,255},
+        disabledBgColor={34,28,23,210},
+        borderColor={171,134,87,195},
+        focusedBorderColor={242,206,128,255},
+        errorBorderColor={235,92,74,255},
+        borderWidth=1.2,
+        focusedBorderWidth=1.8,
+        textColor={255,245,224,255},
+        placeholderColor={168,149,124,200},
+        disabledTextColor={160,145,130,210},
+        cursorColor={242,206,128,255},
+        selectionBgColor={171,134,87,115},
+        onChange=function(_,value)
+            local cur=surface.app
+            if cur then
+                cur.renameDraft=value
+                if cur.renameError then cur.renameError=nil end
+            end
+        end,
+        onSubmit=function(_,value)
+            local cur=surface.app
+            if cur and cur.modal=="rename" then
+                cur.renameDraft=value
+                cur:act("confirmRename")
+            end
+        end,
+    }
+    app.renameInput=renameInput
+    local root=UI.Panel{width="100%",height="100%",pointerEvents="box-none",children={surround,surface,renameInput}}
     return root,surface
 end
 return U

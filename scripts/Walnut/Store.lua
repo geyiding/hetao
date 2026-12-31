@@ -353,6 +353,10 @@ function M:reset(seed)
     local oldPrefs=self.data and self.data.prefs or {}
     local freshPrefs={sound=oldPrefs.sound~=false,music=oldPrefs.music~=false}
     if oldPrefs.notes~=nil then freshPrefs.notes=oldPrefs.notes end
+    if type(oldPrefs.nickname)=="string" and #oldPrefs.nickname>0 then
+        freshPrefs.nickname=oldPrefs.nickname
+        if oldPrefs.nickPending then freshPrefs.nickPending=true end
+    end
     local fresh={
         business=G.new(seed,true),
         run=G.new((seed+64123)%2147483647),

@@ -2,7 +2,7 @@
 -- score on each board independently. Encoding reserves zero for no score.
 local Store=require("Walnut/Store")
 local Game=require("Walnut/GameState")
-local R={allKey="walnut_profit_v3",bookKey="walnut_season_v3",offset=Game.LEGACY_START+1}
+local R={allKey="walnut_profit_v3",bookKey="walnut_season_v3",nameKey="walnut_nick_v1",offset=Game.LEGACY_START+1}
 function R.day(uid)
     local sec
     if uid=="guest" then sec=os.time()
@@ -33,11 +33,94 @@ function R:best(which)
     end
     return higher(self.today,self.dayId and self.dayId==d.daily.day and d.daily.profit or nil)
 end
-local function name(s)
+local function trimSpaces(s)
+    local prev
+    repeat
+        prev=s
+        s=s:gsub("^%s+",""):gsub("%s+$",""):gsub("^\u{3000}+",""):gsub("\u{3000}+$","")
+    until s==prev
+    return s
+end
+local function name(s,maxChars)
     if type(s)~="string" then return nil end
-    s=s:gsub("[%c]","")
-    local ok,p=pcall(utf8.offset,s,10)
-    return ok and s:sub(1,p and p-1 or -1) or nil
+    s=trimSpaces(s:gsub("[%c]",""))
+    if #s==0 then return nil end
+    local okLen,len=pcall(utf8.len,s)
+    if not okLen or not len or len<=0 then return nil end
+    local limit=maxChars or 9
+    if len<=limit then return s end
+    local ok,p=pcall(utf8.offset,s,limit+1)
+    return ok and p and s:sub(1,p-1) or nil
+end
+R.cleanName=name
+function R:myNickname()
+    local d=self.store and self.store.data
+    return d and d.prefs and name(d.prefs.nickname,8) or nil
+end
+function R:displayName()
+    local custom=self:myNickname()
+    if custom then return custom,true end
+    if self.tapName then return self.tapName,false end
+    return "核友（默认）",false
+end
+function R:applyLocalNameToRows(nick)
+    if not nick then return end
+    for _,row in ipairs(self.rows or {}) do
+        if row.me then
+            row.name=nick
+            row.hasCustom=true
+        end
+    end
+end
+function R:fetchSelfTapName()
+    if self.tapName or self.tapQueried then return end
+    local st=self.store
+    local id=st and st.uid
+    local c=_G.clientCloud
+    if not id or id=="guest" or not c or not GetUserNickname or Store.account()~=id then return end
+    self.tapQueried=true
+    pcall(GetUserNickname,{
+        userIds={c.userId},
+        onSuccess=function(items)
+            if Store.account()~=id then return end
+            for _,v in ipairs(items or {}) do
+                if tostring(v.userId)==id then
+                    local clean=name(v.nickname)
+                    if clean then self.tapName=clean end
+                    break
+                end
+            end
+        end,
+        onError=function() self.tapQueried=false end,
+    })
+end
+function R:saveNickname(nick,onDone)
+    local st=self.store
+    local d,id=st.data,st.uid
+    self:applyLocalNameToRows(nick)
+    local c=_G.clientCloud
+    if id=="guest" or not c or Store.account()~=id then
+        if onDone then onDone(false) end
+        return
+    end
+    local done=false
+    local function finish(ok)
+        if done then return end
+        done=true
+        if ok and Store.account()==id and d.prefs.nickname==nick and d.prefs.nickPending then
+            d.prefs.nickPending=nil
+            if not st.locked then st:commit("rub") end
+        end
+        if onDone then onDone(ok) end
+    end
+    local okCall=pcall(function()
+        c:Set(R.nameKey,nick,{
+            ok=function() finish(true) end,
+            error=function() finish(false) end,
+            timeout=function() finish(false) end,
+        })
+    end)
+    if not okCall then finish(false) end
 end
 local function validBook(book,uid)
     assert(type(book)=="table" and book.uid==uid and type(book.entries)=="table")
@@ -113,12 +196,16 @@ function R:sync(show,tab)
             c:GetRankList(key,0,30,events(function(list)
                 assert(type(list)=="table")
                 local rows,ids={},{}
+                local myNick=self:myNickname()
                 for _,v in ipairs(list) do
                     local n=score(v.iscore and v.iscore[key])
                     if n then
                         local me=tostring(v.userId)==id
-                        rows[#rows+1]={id=tostring(v.userId),score=n,me=me,name=me and "我" or "核友"}
-                        ids[#ids+1]=v.userId
+                        local custom=name(v.score and v.score[R.nameKey])
+                        if me and myNick then custom=myNick end
+                        local display=custom or (me and (self.tapName or "我") or "核友")
+                        rows[#rows+1]={id=tostring(v.userId),score=n,me=me,name=display,hasCustom=custom~=nil}
+                        if not custom then ids[#ids+1]=v.userId end
                     end
                 end
                 if self.again then done() return end
@@ -127,15 +214,26 @@ function R:sync(show,tab)
                     pcall(GetUserNickname,{userIds=ids,onSuccess=function(items)
                         if self.epoch~=e or Store.account()~=id then return end
                         local names={}
-                        for _,v in ipairs(items or {}) do names[tostring(v.userId)]=name(v.nickname) end
-                        for _,v in ipairs(rows) do if not v.me then v.name=names[v.id] or v.name end end
+                        for _,v in ipairs(items or {}) do
+                            local clean=name(v.nickname)
+                            if clean then
+                                local uidStr=tostring(v.userId)
+                                names[uidStr]=clean
+                                if uidStr==id then self.tapName=clean end
+                            end
+                        end
+                        for _,v in ipairs(rows) do
+                            if not v.hasCustom and names[v.id] then
+                                v.name=names[v.id]
+                            end
+                        end
                     end,onError=function() end})
                 end
                 done()
-            end))
+            end),R.nameKey)
         end))
     end
-    local function apply(book)
+    local function apply(book,nickDownload,nickConfirmed)
         if not live() or st.dirty or st.locked then fail() return end
         local cards,changed={},false
         local reward,paired,conflict=false,nil,false
@@ -162,11 +260,21 @@ function R:sync(show,tab)
         end
         for k in pairs(d.tickets) do if not cards[k] then changed=true end end
         local old=d.tickets
+        local oldNick,oldPending=d.prefs.nickname,d.prefs.nickPending
         d.tickets=cards
+        if nickConfirmed and d.prefs.nickname==nickConfirmed and d.prefs.nickPending then
+            d.prefs.nickPending=nil
+            changed=true
+        end
+        if nickDownload and not d.prefs.nickPending and d.prefs.nickname~=nickDownload then
+            d.prefs.nickname=nickDownload
+            changed=true
+        end
         if changed and not st:commit() then
             -- Keep the original reservation retriable when the cloud receipt has
             -- arrived but the local pair could not be written.
             d.pending,d.tickets=p,old
+            d.prefs.nickname,d.prefs.nickPending=oldNick,oldPending
             if reserved then reserved.reserved=p.token end
             if paired then
                 local original=d.business.bag[paired].a
@@ -191,6 +299,17 @@ function R:sync(show,tab)
         local book=validBook(remote,id)
         local entries=book.entries
         local oldDay,oldAll=score(ints[daily]),score(ints[R.allKey])
+        -- Sync player-customized leaderboard nickname between local prefs and cloud.
+        local localNick=name(d.prefs.nickname,8)
+        local remoteNick=name(values[R.nameKey],8)
+        local nickUpload,nickDownload,nickClearPending=nil,nil,nil
+        if d.prefs.nickPending and localNick then
+            if localNick~=remoteNick then nickUpload=localNick else nickClearPending=localNick end
+        elseif remoteNick and remoteNick~=localNick then
+            nickDownload=remoteNick
+        elseif localNick and not remoteNick then
+            nickUpload=localNick
+        end
         -- Historical v2 scores were gross exit funds, with the same 1,000 entry.
         local legacy=ints.walnut_exit_v2
         -- Zero means no entry on the existing positive-integer boards.
@@ -224,16 +343,17 @@ function R:sync(show,tab)
         end
         local function save()
             if st.locked or st.dirty or R.day(id)~=day then fail() return end
-            if not changed and today==oldDay and all==oldAll then
+            if not changed and not nickUpload and today==oldDay and all==oldAll then
                 self.today,self.all=today,all
-                apply(book) return
+                apply(book,nickDownload,nickClearPending) return
             end
             local batch=c:BatchSet()
             batch:Set(R.bookKey,book)
+            if nickUpload then batch:Set(R.nameKey,nickUpload) end
             if today~=oldDay then batch:SetInt(daily,math.floor(today+R.offset)) end
             if all~=oldAll then batch:SetInt(R.allKey,math.floor(all+R.offset)) end
             batch:Save("核桃竞技成绩与冠军奖励",events(function()
-                c:BatchGet():Key(R.bookKey):Key(daily):Key(R.allKey):Fetch(events(function(v,n)
+                c:BatchGet():Key(R.bookKey):Key(daily):Key(R.allKey):Key(R.nameKey):Fetch(events(function(v,n)
                     local verified=validBook(v[R.bookKey],id)
                     assert(not today or score(n[daily])>=today)
                     assert(not all or score(n[R.allKey])>=all)
@@ -241,7 +361,8 @@ function R:sync(show,tab)
                         assert(verified.entries[k]==state or state=="ready" and verified.entries[k]~=nil)
                     end
                     self.today,self.all=score(n[daily]),score(n[R.allKey])
-                    apply(verified)
+                    local nickConfirmed=(nickUpload and name(v[R.nameKey],8)==nickUpload) and nickUpload or nickClearPending
+                    apply(verified,nickDownload,nickConfirmed)
                 end))
             end))
         end
@@ -273,7 +394,7 @@ function R:sync(show,tab)
         settle(1)
     end
     if not pcall(function()
-        c:BatchGet():Key(R.bookKey):Key(daily):Key(R.allKey):Key("walnut_exit_v2"):Fetch(events(merge))
+        c:BatchGet():Key(R.bookKey):Key(daily):Key(R.allKey):Key("walnut_exit_v2"):Key(R.nameKey):Fetch(events(merge))
     end) then fail() end
 end
 function R:update(dt)

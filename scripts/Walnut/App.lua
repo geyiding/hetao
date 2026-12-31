@@ -7,6 +7,7 @@ local Stage=require("Walnut/StageWidget")
 local Audio=require("Walnut/Audio")
 local Store=require("Walnut/Store")
 local Rank=require("Walnut/Rank")
+local Drawers=require("Walnut/Drawers")
 local Notes=require("Walnut/UpdateNotes")
 local Ads=require("Walnut/Ads")
 local Telemetry=require("Walnut/Telemetry")
@@ -19,7 +20,7 @@ local function seed()
 end
 function App.new(st)
     local self=setmetatable({clock=0,hits={},lock=0,store=st or Store.open(seed()),index=1,boardPage=1,page="market",
-        yaw=0,tilt=14,velocity=0,age=0,toastTime=0,dx=0,selectedAt=0,spec={},modalStack={},openOrigin="market"},App)
+        yaw=0,tilt=14,velocity=0,age=0,toastTime=0,dx=0,selectedAt=0,spec={},modalStack={},openOrigin="market",renameEpoch=0},App)
     self.radius=.245
     self.face=1
     self.s=self.store.data.business
@@ -200,7 +201,6 @@ function App:syncPage()
     end
 end
 function App:openCatalog(filter,keepFruit)
-    local Drawers=require("Walnut/Drawers")
     self:go("bag")
     self.modalStack={}
     local chosen=filter
@@ -223,6 +223,7 @@ function App:openCatalog(filter,keepFruit)
     self.catalogPage=1
     self.catalogSel=1
     self.catalogFruit=keepFruit
+    self.catalogLocate=(keepFruit~=nil)
     self.modal="catalog"
 end
 -- Keep the original stand and position for checkout, even when filtered.
@@ -349,13 +350,9 @@ function App:bagNavInfo()
         for ci,c in ipairs(cands) do if c.idx==sw.singleIdx then pos=ci break end end
         return {mode="pairSwap",cands=cands,pos=pos,total=#cands,canStep=#cands>1,label="换伴试配 · 实时调优"}
     elseif w.b then
-        local indices,pos={},1
-        for idx,v in ipairs(s.bag) do
-            if v.b then
-                indices[#indices+1]=idx
-                if idx==self.index then pos=#indices end
-            end
-        end
+        local indices=Drawers.sortIndices(s,true)
+        local pos=1
+        for k,idx in ipairs(indices) do if idx==self.index then pos=k break end end
         local n=#indices
         return {mode="pair",indices=indices,pos=pos,total=n,canStep=n>1,label=n>1 and ("对子 "..pos.." / "..n) or "已成对子"}
     elseif not self.single then
@@ -366,13 +363,9 @@ function App:bagNavInfo()
         local n=#cands
         return {mode="match",cands=cands,pos=pos,total=n,canStep=n>1,label=n>1 and ("配对试碰 · 候选 "..pos.." / "..n) or "配对试碰"}
     else
-        local indices,pos={},1
-        for idx,v in ipairs(s.bag) do
-            if not v.b then
-                indices[#indices+1]=idx
-                if idx==self.index then pos=#indices end
-            end
-        end
+        local indices=Drawers.sortIndices(s,false)
+        local pos=1
+        for k,idx in ipairs(indices) do if idx==self.index then pos=k break end end
         local n=#indices
         return {mode="single",indices=indices,pos=pos,total=n,canStep=n>1,label=n>1 and ("单只 "..pos.." / "..n) or nil}
     end
@@ -499,6 +492,7 @@ function App:act(k,i)
                 self.catalogPage=1
                 self.catalogSel=1
                 self.catalogFruit=biz.sealed[#biz.sealed]
+                self.catalogLocate=true
                 return true
             end
             return false
@@ -546,9 +540,8 @@ function App:act(k,i)
         local keepFruit=(self.page=="bag" and s.bag[self.index]) or nil
         self:openCatalog(nil,keepFruit)
     elseif k=="filter" then
-        self.filter=i self.catalogPage=1 self.catalogSel=1 self.catalogFruit=nil
+        self.filter=i self.catalogPage=1 self.catalogSel=1 self.catalogFruit=nil self.catalogLocate=nil
     elseif k=="selectCatalog" and self.modal=="catalog" then
-        local Drawers=require("Walnut/Drawers")
         local layout=Drawers.page(self)
         local sl=layout.slots[i]
         if sl then
@@ -609,8 +602,27 @@ function App:act(k,i)
         end
     elseif k=="selectStock" and self.modal=="catalog" and s.bag[i] then
         self:go("bag",i)
-    elseif k=="catalogPrev" then self.catalogPage=math.max(1,self.catalogPage-1) self.catalogSel=1 self.catalogFruit=nil
-    elseif k=="catalogNext" then self.catalogPage=self.catalogPage+1 self.catalogSel=1 self.catalogFruit=nil
+    elseif k=="catalogPrev" then
+        local cur=self.catalogPage or 1
+        if cur>1 then
+            self.catalogPage=cur-1
+            self.catalogSel=1
+            self.catalogFruit=nil
+            self.catalogLocate=nil
+        else
+            cue=nil
+        end
+    elseif k=="catalogNext" then
+        local pages=Drawers.page(self).pages
+        local cur=self.catalogPage or 1
+        if cur<pages then
+            self.catalogPage=cur+1
+            self.catalogSel=1
+            self.catalogFruit=nil
+            self.catalogLocate=nil
+        else
+            cue=nil
+        end
     elseif k=="cards" and s.business then
         self.cardPage=1
         self:pushModal("cards")
@@ -1077,6 +1089,11 @@ function App:act(k,i)
         self.catalogPage=1
         self.catalogSel=1
         self.catalogFruit=nil
+        self.catalogLocate=nil
+        self.renameBusy=false
+        self.renameError=nil
+        self.renameDraft=nil
+        self.renameEpoch=(self.renameEpoch or 0)+1
         self.streetPageNumber=1
         self.openOrigin="market"
         self.cardTarget=nil
@@ -1099,10 +1116,32 @@ function App:act(k,i)
     elseif k=="tagHelp" and i then
         self.tagHelpItem=i
         self:pushModal("tagHelp")
-    elseif k=="settings" or k=="help" or k=="restart" or k=="guaranteeHelp" then
+    elseif k=="settings" then
+        self.rank:fetchSelfTapName()
+        self:pushModal("settings")
+    elseif k=="rename" then
+        if self.renameUnsupported then
+            self:message("当前环境暂不支持修改昵称")
+            cue=nil
+        else
+            self:openRename()
+        end
+    elseif k=="confirmRename" and self.modal=="rename" then
+        self:submitRename()
+        cue=nil
+    elseif k=="help" or k=="restart" or k=="guaranteeHelp" then
         self:pushModal(k)
     elseif k=="close" then
-        self:popModal()
+        if self.modal=="rename" then
+            if self.renameBusy then cue=nil
+            else
+                self.renameEpoch=(self.renameEpoch or 0)+1
+                self.renameError=nil
+                self:popModal()
+            end
+        else
+            self:popModal()
+        end
     elseif k=="rank" or k=="daily" or k=="total" or k=="retryRank" then
         self.boardPage=1
         self.boardTab=k=="total" and "total" or k=="retryRank" and self.boardTab or "daily"
@@ -1134,6 +1173,118 @@ function App:act(k,i)
     self:checkCashChange()
     self:syncPage()
     if cue then Audio.play(cue) end
+end
+function App:openRename()
+    local cur=self.rank:myNickname() or ""
+    self.renameDraft=cur
+    self.renameError=nil
+    self.renameBusy=false
+    self.renameEpoch=(self.renameEpoch or 0)+1
+    local field=self.renameInput
+    if field then
+        field:SetValue(cur)
+        local okLen,n=pcall(utf8.len,cur)
+        field:SetState({cursorPos=(okLen and n) or 0,selectionStart=nil,selectionEnd=nil})
+    end
+    self:pushModal("rename")
+end
+function App:submitRename()
+    if self.renameBusy then return end
+    if self.renameUnsupported then
+        self.renameError="当前环境暂不支持修改昵称"
+        return
+    end
+    local st=self.store
+    local uid=st.uid
+    if uid=="guest" or Store.account()~=uid then
+        self.renameError="请先登录 TapTap 账号后再修改昵称"
+        return
+    end
+    if st.locked then
+        self.renameError=st.status
+        return
+    end
+    local raw=(self.renameInput and self.renameInput:GetValue()) or self.renameDraft or ""
+    if raw:find("[%c]") then
+        self.renameError="昵称含无效控制字符，请重新输入"
+        return
+    end
+    local trimmed=raw
+    local prev
+    repeat
+        prev=trimmed
+        trimmed=trimmed:gsub("^%s+",""):gsub("%s+$",""):gsub("^\u{3000}+",""):gsub("\u{3000}+$","")
+    until trimmed==prev
+    if #trimmed==0 then
+        self.renameError="请输入 1~8 个字的昵称"
+        return
+    end
+    local okLen,charLen=pcall(utf8.len,trimmed)
+    if not okLen or not charLen or charLen<=0 then
+        self.renameError="昵称含无效字符，请重新输入"
+        return
+    end
+    if charLen>8 then
+        self.renameError="昵称最多 8 个字，请缩短后重试"
+        return
+    end
+    local clean=Rank.cleanName(trimmed,8)
+    if not clean then
+        self.renameError="昵称无效，请重新输入"
+        return
+    end
+    if clean==self.rank:myNickname() then
+        self.renameError="新昵称与当前一致"
+        return
+    end
+    if not CheckText then
+        self.renameUnsupported=true
+        self.renameError="当前环境暂不支持修改昵称"
+        return
+    end
+    self.renameBusy=true
+    self.renameError=nil
+    self.renameEpoch=(self.renameEpoch or 0)+1
+    local reqEpoch=self.renameEpoch
+    print("[Walnut] rename check start:",clean)
+    coroutine.start(function()
+        local allowed,reason=CheckText(clean)
+        print("[Walnut] rename check done:",tostring(allowed),tostring(reason))
+        if self.renameEpoch~=reqEpoch or self.store~=st or st.uid~=uid or Store.account()~=uid then return end
+        self.renameBusy=false
+        if allowed then
+            local prefs=st.data.prefs
+            local oldNick,oldPending=prefs.nickname,prefs.nickPending
+            prefs.nickname=clean
+            prefs.nickPending=true
+            if not st:commit("rub") then
+                prefs.nickname,prefs.nickPending=oldNick,oldPending
+                self.renameError=st.status
+                return
+            end
+            self.rank:saveNickname(clean)
+            self.renameDraft=clean
+            self.renameError=nil
+            if self.modal=="rename" then self:popModal() end
+            self:message("榜单昵称已改为："..clean)
+            Audio.play("ding")
+        elseif reason=="reject" or reason=="review" then
+            self.renameError="该昵称未通过审核，请换一个"
+        elseif reason=="UNSUPPORTED_ENVIRONMENT" then
+            self.renameUnsupported=true
+            self.renameError="当前环境暂不支持修改昵称"
+        elseif reason=="NOT_LOGGED_IN" or reason=="NO_PROJECT_ID" or reason=="UNAUTHORIZED" then
+            self.renameError="请先登录 TapTap 账号后再修改昵称"
+        elseif reason=="TEXT_TOO_LARGE" then
+            self.renameError="昵称过长，请缩短后重试"
+        elseif reason=="EMPTY_TEXT" or reason=="INVALID_TEXT" then
+            self.renameError="昵称含无效字符，请重新输入"
+        elseif reason=="BUSY" or reason=="RATE_LIMITED" then
+            self.renameError="操作太频繁，请稍后再试"
+        else
+            self.renameError="昵称审核失败，请稍后重试"
+        end
+    end)
 end
 function App:pick(x,y)
     for i=#self.hits,1,-1 do
@@ -1209,6 +1360,12 @@ function App:pointer(phase,x,y,id)
             return
         end
         local b=self:pick(x,y)
+        if not b and self.modal=="catalog" then
+            local layout=Drawers.page(self)
+            if y>=layout.top-8 and y<=layout.gridBottom+8 then
+                b={id="catSwipe"}
+            end
+        end
         if not b and not self.modal and not self.guide and (self.soldReveal or (self.s.stage~="market" and self.s.stage~="end")) then
             b={id="fruit"}
         end
@@ -1292,6 +1449,13 @@ function App:pointer(phase,x,y,id)
         if self.booth and down.key=="pickGood" and not self.booth.detail and self.booth.pages>1
             and abs(x-down.x)>42 and abs(x-down.x)>abs(y-down.y)*1.3 then
             self:act(x<down.x and "next" or "prev")
+            return
+        end
+        if self.modal=="catalog" and (down.key=="selectCatalog" or down.id=="catSwipe")
+            and abs(x-down.x)>42 and abs(x-down.x)>abs(y-down.y)*1.3 then
+            if Drawers.page(self).pages>1 then
+                self:act(x<down.x and "catalogNext" or "catalogPrev")
+            end
             return
         end
         local hit=self:pick(x,y)
@@ -1406,7 +1570,7 @@ function App:pose()
         self.page=="shop" and "dealer" or "market"
     if modal=="arena" or modal=="rank" or modal=="catalog" or modal=="sealed" then
         self.spec={kind="bare",place=place}
-        if modal=="catalog" then self.spec.drawers=require("Walnut/Drawers").page(self) end
+        if modal=="catalog" then self.spec.drawers=Drawers.page(self) end
         Stage.show(self.spec)
         return
     end

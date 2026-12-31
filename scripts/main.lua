@@ -38,6 +38,7 @@ local function layout(force)
         app:cancelPointer()
         UI.SetScale(scale)
         surface:SetStyle({left=app.ox,top=app.oy,width=390,height=app.h})
+        View.syncRenameInput(app)
         UI.Layout()
     end
     Stage.resize(x,math.floor(top+.5),math.floor(span+.5),math.floor(available+.5),app.h)
@@ -84,10 +85,13 @@ function WalnutUpdate(_,ev)
     if time.frameNumber%20==0 or graphics:GetWidth()~=app.w or graphics:GetHeight()~=app.height then layout(false) end
     if app.store.uid~=Store.account() then
         app.rank.epoch=app.rank.epoch+1
+        app.renameEpoch=(app.renameEpoch or 0)+1
+        if UI.GetFocus()==app.renameInput then UI.ClearFocus() end
         local nextApp=App.new()
         surface.app=nextApp
         nextApp.surround=app.surround
         nextApp.surround.owner=nextApp
+        nextApp.renameInput=app.renameInput
         app=nextApp
         app.rank:sync(false)
         Audio.prefs=app.store.data.prefs
@@ -95,12 +99,14 @@ function WalnutUpdate(_,ev)
         layout(true)
     end
     app:tick(math.min(.05,dt),dt)
+    View.syncRenameInput(app)
 end
 function WalnutFocus(_,ev)
     local focus=ev:GetBool("Focus") and not ev:GetBool("Minimized")
     app.paused=not focus
     Audio.paused=not focus
     app:cancelPointer()
+    if not focus and UI.GetFocus()==app.renameInput then UI.ClearFocus() end
     Audio.refresh()
     if not focus then
         if app.store.dirty then app.store:commit() end

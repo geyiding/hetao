@@ -56,7 +56,10 @@ local function leaveBench(app,forceCatalog)
     app.bench=nil
     if target=="catalog" then
         app.modal="catalog"
-        if item then app.catalogFruit=item end
+        if item then
+            app.catalogFruit=item
+            app.catalogLocate=true
+        end
     end
 end
 

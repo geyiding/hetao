@@ -11,8 +11,8 @@ local text,btn,white,gold,soft,jade,red=P.text,P.button,P.white,P.gold,P.soft,P.
 local function line(y,s,col,size)
     text(195,y,s,size or 15,col or white,nil,nil,304)
 end
-local function box(app,title,height,close)
-    local y=math.floor((app.h-height)*.5)
+local function box(app,title,height,close,yOverride)
+    local y=yOverride or math.floor((app.h-height)*.5)
     P.fill(0,0,390,app.h,0x080C0C,132)
     P.plaque(17,y,356,height,"board",15)
     text(195,y+39,title,30,gold,nil,"brush",249)
@@ -24,6 +24,10 @@ local function box(app,title,height,close)
     end
     P.rule(y+69,300)
     return y
+end
+M.RENAME_INPUT={x=39,dy=118,w=312,h=44}
+function M.renameBoxY(app)
+    return math.max(24,math.floor(((app.h or 844)-336)*.42))
 end
 local function profit(n)
     return n~=nil and P.signed(n) or "暂无"
@@ -52,7 +56,7 @@ local function rank(app)
                 local ry=y+168+(i-1)*45
                 if row.me then P.fill(34,ry,322,43,0x2E6757,145,4) end
                 text(52,ry+22,i+start,17,gold,nil,"bold")
-                local desc=online and row.name or ("开 "..row.count.." 颗    配 "..row.pairs.." 对")
+                local desc=online and ((row.me and row.name~="我") and (row.name.." (我)") or row.name) or ("开 "..row.count.." 颗    配 "..row.pairs.." 对")
                 text(79,ry+22,desc,15,row.me and jade or white,"l",nil,141)
                 local net=online and row.score or row.profit
                 text(337,ry+22,net and profit(net) or "离场 "..P.money(row.score),17,net and net<0 and red or gold,"r","bold",112)
@@ -234,7 +238,7 @@ local function catalog(app)
         if app.catalogPage<pages then P.arrow("next",348,py,"catalogNext") end
         text(195,py,"第 "..app.catalogPage.." / "..pages.." 页   ·   共 "..layout.total.." 件",13,soft,nil,"bold",240)
     elseif layout.total>0 then
-        text(195,py,"共 "..layout.total.." 件藏品   ·   点选方格查看详情",13,soft,nil,nil,340)
+        text(195,py,"共 "..layout.total.." 件藏品   ·   按价格排序   ·   点选查看",13,soft,nil,nil,346)
     end
 
     -- Unified fixed detail card below the grid for the currently selected walnut.
@@ -344,29 +348,56 @@ local function catalog(app)
     end
 end
 local function prefs(app)
-    local y=box(app,"设置",526)
+    local y=box(app,"设置",576)
     local p=app.store.data.prefs
+    local ny=y+101
+    local shownName,hasCustom=app.rank:displayName()
+    text(48,ny,"榜单昵称",17,white,"l","serif")
+    text(266,ny,shownName,15,hasCustom and gold or soft,"r",hasCustom and "bold" or nil,136)
+    btn("rename",276,ny-17,72,34,"改名",app.renameUnsupported and "dull" or "gold",nil,nil,14)
     for i,k in ipairs({"music","sound"}) do
-        local yy=y+103+(i-1)*52
+        local yy=y+151+(i-1)*50
         text(48,yy,i==1 and "市集配乐" or "游戏音效",17,white,"l","serif")
         P.fill(281,yy-14,57,28,p[k] and 0x38866A or 0x635548,255,14)
         P.circle(p[k] and 323 or 296,yy,11,white)
         P.hit(k,42,yy-24,305,48)
     end
-    P.rule(y+191,305)
-    line(y+215,app.store.status,soft)
-    line(y+239,"金币、仓库和对局存本机，竞技成绩同步云榜",soft,13)
-    btn("save",39,y+263,150,41,"保存游戏",app.store.locked and "dull" or "jade")
-    btn("notes",201,y+263,150,41,"更新公告","dark")
-    if Notes.HasUnread(p) then P.circle(348,y+265,5,0xF2533D) end
-    btn("help",39,y+319,150,41,"玩法说明","ink")
-    if app.s.business then btn("resetGamePrompt",201,y+319,150,41,"重置游戏","dark")
-    else btn("restart",201,y+319,150,41,"放弃本局","dark") end
-    P.rule(y+386,305)
-    line(y+415,"喜欢游戏的话，麻烦帮忙在 TapTap 平台给一个",soft,13)
-    line(y+438,"客观的评价，这对我很重要，谢谢！",soft,13)
-    line(y+466,"想要入群与其他玩家交流的可以加群",soft,13)
-    line(y+491,"852010189",gold,16)
+    P.rule(y+237,305)
+    line(y+261,app.store.status,soft)
+    line(y+285,"金币、仓库和对局存本机，竞技成绩同步云榜",soft,13)
+    btn("save",39,y+309,150,41,"保存游戏",app.store.locked and "dull" or "jade")
+    btn("notes",201,y+309,150,41,"更新公告","dark")
+    if Notes.HasUnread(p) then P.circle(348,y+311,5,0xF2533D) end
+    btn("help",39,y+365,150,41,"玩法说明","ink")
+    if app.s.business then btn("resetGamePrompt",201,y+365,150,41,"重置游戏","dark")
+    else btn("restart",201,y+365,150,41,"放弃本局","dark") end
+    P.rule(y+432,305)
+    line(y+461,"喜欢游戏的话，麻烦帮忙在 TapTap 平台给一个",soft,13)
+    line(y+484,"客观的评价，这对我很重要，谢谢！",soft,13)
+    line(y+512,"想要入群与其他玩家交流的可以加群",soft,13)
+    line(y+537,"852010189",gold,16)
+end
+local function renameModal(app)
+    local y=box(app,"修改昵称",336,not app.renameBusy,M.renameBoxY(app))
+    line(y+95,"新昵称将展示在竞技盈利榜（1~8 字）",soft,14)
+    local r=M.RENAME_INPUT
+    P.fill(r.x,y+r.dy,r.w,r.h,0x1A110B,230,8)
+    if app.renameBusy then
+        line(y+186,"正在审核昵称，请稍候…",gold,13.5)
+    elseif app.renameError then
+        line(y+186,app.renameError,red,13.5)
+    elseif app.renameUnsupported then
+        line(y+186,"当前环境暂不支持修改昵称",red,13.5)
+    elseif app.store.uid=="guest" then
+        line(y+186,"本地试玩不参与云榜，登录后可修改昵称",soft,13.5)
+    else
+        local cur=app.rank:myNickname()
+        line(y+186,cur and ("当前榜单昵称："..cur) or "审核通过后同步到云端盈利榜",cur and jade or soft,13.5)
+    end
+    line(y+214,"请勿包含违规内容或特殊控制字符",soft,12.5)
+    btn("close",39,y+252,142,48,"取消",app.renameBusy and "dull" or "dark")
+    local canSave=(not app.renameBusy) and (not app.renameUnsupported) and (app.store.uid~="guest")
+    btn("confirmRename",193,y+252,158,48,app.renameBusy and "审核中…" or "保存昵称",canSave and "jade" or "dull")
 end
 local function help(app)
     local y=box(app,"开果门道",590)
@@ -418,6 +449,7 @@ function M.draw(app)
         btn("useCard",179,y+266,172,49,"确认配对",app.rank.busy and "dull" or "lacquer")
     elseif m=="rank" then rank(app)
     elseif m=="settings" then prefs(app)
+    elseif m=="rename" then renameModal(app)
     elseif m=="help" then help(app)
     elseif m=="tagHelp" then
         local tag=app.tagHelpItem or {text="青皮特征",fg=gold,bg=0x2B1E12,bd=gold,weight=2}
