@@ -77,3 +77,5 @@ gamealgo_sdk_storage_v1.backup.json
 gaq_*.json
 gamealgo_perf_budget_v1.json
 gamealgo_perf_budget_v1.backup.json
+walnut_run_v2_*.json
+walnut_run_v2_*.json.bak
