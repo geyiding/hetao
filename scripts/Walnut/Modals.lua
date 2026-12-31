@@ -264,8 +264,9 @@ local function catalog(app)
         text(26,cy+91,"外观："..w.skin.."   ·   原封保存，内部品相不变",13,soft,"l",nil,338)
         text(26,cy+115,gInfo.name.."："..gInfo.rule,13,w.guarantee==2 and gold or jade,"l","bold",338)
         if app.filter=="sealed" then
-            btn("catOpenGreen",24,btnY,158,44,"取出开皮","lacquer","openStoredDirect",sel.idx,14.5)
-            btn("adFreeSealed",190,btnY,176,44,Ads.label("看广告领 3 颗青皮"),adBusy and "dull" or "gold","adFreeSealed",nil,14)
+            btn("catOpenGreen",24,btnY,102,44,"取出开皮","lacquer","openStoredDirect",sel.idx,14)
+            btn("catOpenAll",134,btnY,108,44,"一键全开","jade","openAllSealedPrompt",nil,14)
+            btn("adFreeSealed",250,btnY,116,44,Ads.label("广告领 3 颗"),adBusy and "dull" or "gold","adFreeSealed",nil,13.5)
         else
             btn("catOpenGreen",24,btnY,342,44,"取出开皮（已付，不重复扣款）","lacquer","openStoredDirect",sel.idx,15)
         end
@@ -416,10 +417,73 @@ local function help(app)
     end
     btn("close",66,y+518,258,46,"知道了","jade")
 end
+local function openAllConfirm(app)
+    local n=#app.s.sealed
+    local y=box(app,"一键全开青皮",312)
+    line(y+104,"确定一次性剥开库中全部 "..n.." 颗青皮？",gold,17)
+    line(y+142,"有价成品自动存入「单只」，按价格降序排好",white,13.5)
+    line(y+170,"保熟/保棱退赔自动返现，¥0 废果自动清理",soft,13.5)
+    btn("close",39,y+224,140,48,"先不开了","dark")
+    btn("confirmOpenAll",191,y+224,160,48,"确认全开","lacquer")
+end
+local function openAllResult(app)
+    local sum=app.openAllSummary
+    if not sum then return end
+    local kept=sum.kept or {}
+    local shown=math.min(4,#kept)
+    local extraNote=(#kept>4) and 24 or 0
+    local hBox=shown>0 and (316+shown*46+extraNote) or 334
+    local y=box(app,"开果战报",hBox)
+    local net=(sum.keptValue or 0)+(sum.refundCash or 0)-(sum.totalCost or 0)
+    line(y+92,string.format("共开 %d 颗青皮   ·   成本 ¥%s",sum.total,P.money(sum.totalCost or 0)),soft,13.5)
+    P.fill(34,y+110,322,64,0x241911,240,8)
+    P.line(195,y+120,195,y+164,gold,1,68)
+    text(114,y+128,"入库成品 "..#kept.." 颗",13,soft,nil,nil,146)
+    text(114,y+154,"¥ "..P.money(sum.keptValue or 0),18.5,gold,nil,"bold",146)
+    if (sum.refundCount or 0)>0 then
+        text(276,y+128,"担保退赔 "..sum.refundCount.." 颗",13,jade,nil,nil,146)
+        text(276,y+154,"+¥ "..P.money(sum.refundCash or 0),18.5,jade,nil,"bold",146)
+    else
+        text(276,y+128,"本批总盈亏",13,soft,nil,nil,146)
+        text(276,y+154,P.signed(net),18.5,net>=0 and jade or red,nil,"bold",146)
+    end
+    local notes={}
+    if (sum.refundCount or 0)>0 then notes[#notes+1]="净盈亏 "..P.signed(net) end
+    if (sum.wasteCount or 0)>0 then notes[#notes+1]="已自动清理 ¥0 废果 "..sum.wasteCount.." 颗" end
+    if #notes==0 then notes[1]="全部成材入库，无废果" end
+    line(y+192,table.concat(notes,"   ·   "),(sum.refundCount or 0)>0 and (net>=0 and jade or red) or soft,12.5)
+    P.rule(y+210,298)
+    if shown>0 then
+        text(195,y+228,"本批高价出货（按价格排序）",13.5,gold,nil,"bold",300)
+        for i=1,shown do
+            local w=kept[i]
+            local ry=y+244+(i-1)*46
+            P.fill(34,ry,322,40,i==1 and 0x352514 or 0x201610,235,6)
+            text(46,ry+14,D.title(w).." · "..D.grade(w),13.5,i==1 and gold or white,"l","bold",196)
+            text(46,ry+31,string.format("边 %.1f  肚 %.1f  高 %.1f mm",w.edge,w.belly,w.height),11.5,soft,"l",nil,196)
+            text(344,ry+20,"¥ "..P.money(w.value),16,i==1 and 0xFFE8A0 or gold,"r","bold",96)
+        end
+        if #kept>4 then
+            text(195,y+244+shown*46+10,"其余 "..(#kept-4).." 颗成品已按价格排入「单只」",12.5,soft,nil,nil,310)
+        end
+    else
+        line(y+240,(sum.refundCount or 0)>0 and "本批未出可留成品，担保退赔已自动到账" or "本批皆为无残值废果，已自动清理",soft,14)
+    end
+    local btnY=y+hBox-60
+    if #kept>0 then
+        btn("close",34,btnY,140,46,"知道了","dark")
+        btn("openAllGoSingle",184,btnY,172,46,"去单只看货","gold")
+    else
+        btn("close",95,btnY,200,46,"知道了","jade")
+    end
+end
+M.drawCatalog=catalog
 function M.draw(app)
     local m,s=app.modal,app.s
     if m=="arena" then arena(app)
     elseif m=="catalog" then catalog(app)
+    elseif m=="openAllConfirm" then openAllConfirm(app)
+    elseif m=="openAllResult" then openAllResult(app)
     elseif m=="sealed" then
         local y=box(app,"原封青皮",342,false)
         local w=s.sealed[app.greenIndex]

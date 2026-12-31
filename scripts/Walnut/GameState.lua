@@ -99,6 +99,88 @@ function G.unseal(s,index)
     s.stage="knife"
     return true
 end
+-- Batch-open every sealed green walnut in the business warehouse.
+-- Guarantee refunds pay cash immediately so players never lose refund coverage;
+-- valuable walnuts enter s.bag with fresh Care state; ¥0 waste walnuts are discarded.
+function G.openAllSealed(s)
+    if not s or not s.business or s.stage~="market" or not s.sealed or #s.sealed==0 then return nil end
+    local batch=s.sealed
+    s.sealed={}
+    local prevStreak=s.lossStreak or 0
+    local pending=s.stock[1] and s.stock[1].relief
+    local summary={
+        total=#batch,
+        kept={},
+        keptValue=0,
+        refundCount=0,
+        refundCash=0,
+        wasteCount=0,
+        totalCost=0,
+        best=nil,
+        records={},
+    }
+    for _,w in ipairs(batch) do
+        w.rub=nil
+        s.opened=s.opened+1
+        s.full=s.full+1
+        s.latest=w
+        if not s.star or w.value>s.star.value then s.star=w end
+        local cost=w.cost or 0
+        summary.totalCost=summary.totalCost+cost
+        local pay,refundReason,isRefund=D.payout(w)
+        local settleVal,settleWay
+        if isRefund and pay>0 then
+            earn(s,pay)
+            summary.refundCount=summary.refundCount+1
+            summary.refundCash=summary.refundCash+pay
+            settleVal=pay
+            settleWay=refundReason or "担保退赔"
+        elseif (w.value or 0)>0 then
+            Care.fresh(w)
+            s.bag[#s.bag+1]=w
+            summary.kept[#summary.kept+1]=w
+            summary.keptValue=summary.keptValue+w.value
+            if not summary.best or w.value>summary.best.value then summary.best=w end
+            settleVal=w.value
+            settleWay="一键全开入库"
+        else
+            summary.wasteCount=summary.wasteCount+1
+            settleVal=0
+            settleWay="一键全开丢弃"
+        end
+        local won=(cost==0 and settleVal>0) or (cost>0 and settleVal>cost)
+        local lost=(settleVal==0) or (cost>0 and settleVal<cost)
+        if not pending then
+            if won then s.lossStreak=0
+            elseif lost then s.lossStreak=(s.lossStreak or 0)+1 end
+        end
+        record(s,settleVal-cost,D.title(w))
+        summary.records[#summary.records+1]={
+            fruit=w,
+            payout=settleVal,
+            way=settleWay,
+            won=settleVal>=cost,
+        }
+    end
+    table.sort(summary.kept,function(a,b)
+        if a.value~=b.value then return a.value>b.value end
+        return ((a.edge or 0)+(a.belly or 0)+(a.height or 0))>((b.edge or 0)+(b.belly or 0)+(b.height or 0))
+    end)
+    if not pending and ((s.lossStreak or 0)>=2 or (prevStreak>=2 and (s.lossStreak or 0)==0)) then
+        s.stock=D.basket(s)
+        s.selected=bestAffordable(s)
+        if s.street then
+            s.shop=D.shop({seed=s.seed,bag=s.bag,business=true,opened=s.opened,taughtPair=s.taughtPair})
+        end
+        s.rerolled=false
+    else
+        s.stock=(#s.stock==0) and D.basket(s) or s.stock
+        if #s.stock>0 and not s.stock[s.selected] then s.selected=bestAffordable(s) end
+        s.shop=D.shop(s)
+        s.rerolled=false
+    end
+    return summary
+end
 function G.offer(w) return w.rub and w.rub.offer or w.bid end
 function G.cut(s)
     if s.stage~="knife" then return false end

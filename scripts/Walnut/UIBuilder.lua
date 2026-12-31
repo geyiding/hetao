@@ -870,7 +870,25 @@ function U.draw(vg,app)
     local base,r,cy=Stage.layout(h)
     local act=h-145
     local y=h*.546
-    if app.modal=="catalog" then Modals.draw(app) dock(app) P.cashFx(app) P.endFrame() return end
+    if app.modal=="catalog" or app.modal=="openAllConfirm" or app.modal=="openAllResult" then
+        if app.modal=="catalog" then
+            Modals.draw(app)
+            dock(app)
+        else
+            Modals.drawCatalog(app)
+            dock(app)
+            P.count=0
+            Modals.draw(app)
+        end
+        if app.toast and app.toastTime>0 then
+            local ty=h*.16
+            P.plaque(31,ty-20,328,40,"ink")
+            text(195,ty,app.toast,15,white,nil,"bold",307)
+        end
+        P.cashFx(app)
+        P.endFrame()
+        return
+    end
     if app.booth and app.modal~="arena" and app.modal~="rank" then
         top(app)
         street(app)

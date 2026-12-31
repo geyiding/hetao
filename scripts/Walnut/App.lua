@@ -156,9 +156,9 @@ function App:syncPage()
         page,phase="盘玩台","gameplay"
     elseif self.guide then
         page,phase="核桃图鉴","lobby"
-    elseif self.modal=="catalog" then
+    elseif self.modal=="catalog" or self.modal=="openAllConfirm" or self.modal=="openAllResult" then
         page,phase="我的仓库","lobby"
-        if s.business and self.filter=="sealed" then
+        if s.business and self.modal=="catalog" and self.filter=="sealed" then
             offerTag,offerScene="warehouse_sealed3","仓库未开匣"
         end
     elseif self.modal=="rank" then
@@ -560,6 +560,47 @@ function App:act(k,i)
             self.openOrigin="sealed"
             self:go("market") self.lock=.25 changed=true cue="pick"
         end
+    elseif k=="openAllSealedPrompt" and self.modal=="catalog" and s.business then
+        if #s.sealed>0 then
+            self:pushModal("openAllConfirm")
+        else
+            cue=nil
+        end
+    elseif k=="confirmOpenAll" and self.modal=="openAllConfirm" and s.business then
+        local sum=G.openAllSealed(s)
+        if sum then
+            Telemetry.milestone("new_user","买下首颗青皮")
+            Telemetry.milestone("new_user","首次一刀开尖")
+            Telemetry.milestone("new_user","首次卖出或入库")
+            if (s.opened or 0)>=10 then Telemetry.milestone("global","累计开果十颗") end
+            for _,rec in ipairs(sum.records) do
+                local w=rec.fruit
+                Telemetry.startWalnutOpen(s,w,D.title(w),D.guaranteeInfo(w).short)
+                Telemetry.endWalnutOpen(w,rec.won and "win" or "lose",rec.payout,rec.way)
+            end
+            print(string.format("[Walnut] openAllSealed total=%d kept=%d keptVal=%d refund=%d/%d waste=%d",
+                sum.total,#sum.kept,sum.keptValue,sum.refundCount,sum.refundCash,sum.wasteCount))
+            self.openAllSummary=sum
+            self.catalogPage=1
+            self.catalogSel=1
+            self.catalogFruit=nil
+            self.catalogLocate=nil
+            self.modal="openAllResult"
+            changed=true
+            local net=(sum.keptValue or 0)+(sum.refundCash or 0)-(sum.totalCost or 0)
+            if (sum.best and sum.best.value>=2000) or net>=500 then cue="big"
+            elseif #sum.kept>0 then cue="ding"
+            elseif sum.refundCash>0 then cue=nil
+            else cue="slide" end
+        else
+            self:popModal()
+            cue=nil
+        end
+    elseif k=="openAllGoSingle" and self.modal=="openAllResult" then
+        local best=self.openAllSummary and self.openAllSummary.best or nil
+        self.openAllSummary=nil
+        self:openCatalog("single",best)
+        cue="pick"
     elseif k=="catalogCare" and self.modal=="catalog" and s.bag[i] then
         if s.bag[i].reserved then self:message("正在核对配对卡，请稍后再试") return end
         local targetFruit=s.bag[i]
@@ -1090,6 +1131,7 @@ function App:act(k,i)
         self.catalogSel=1
         self.catalogFruit=nil
         self.catalogLocate=nil
+        self.openAllSummary=nil
         self.renameBusy=false
         self.renameError=nil
         self.renameDraft=nil
@@ -1139,6 +1181,9 @@ function App:act(k,i)
                 self.renameError=nil
                 self:popModal()
             end
+        elseif self.modal=="openAllResult" then
+            self.openAllSummary=nil
+            self:popModal()
         else
             self:popModal()
         end
@@ -1565,12 +1610,13 @@ function App:pose()
     local t=self.age
     local spec=self.spec
     local modal=self.modal
+    local inCatalog=(modal=="catalog" or modal=="openAllConfirm" or modal=="openAllResult")
     local place=(modal=="arena" or modal=="rank" or not s.business) and "arena" or
-        (self.page=="bag" or modal=="catalog" or modal=="cards" or modal=="cardConfirm") and "vault" or
+        (self.page=="bag" or inCatalog or modal=="cards" or modal=="cardConfirm") and "vault" or
         self.page=="shop" and "dealer" or "market"
-    if modal=="arena" or modal=="rank" or modal=="catalog" or modal=="sealed" then
+    if modal=="arena" or modal=="rank" or inCatalog or modal=="sealed" then
         self.spec={kind="bare",place=place}
-        if modal=="catalog" then self.spec.drawers=Drawers.page(self) end
+        if inCatalog then self.spec.drawers=Drawers.page(self) end
         Stage.show(self.spec)
         return
     end
