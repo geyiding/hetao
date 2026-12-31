@@ -346,7 +346,7 @@ local function prefs(app)
     btn("notes",201,y+263,150,41,"更新公告","dark")
     if Notes.HasUnread(p) then P.circle(348,y+265,5,0xF2533D) end
     btn("help",39,y+319,150,41,"玩法说明","ink")
-    if app.s.business then btn("arena",201,y+319,150,41,"竞技场","dark")
+    if app.s.business then btn("resetGamePrompt",201,y+319,150,41,"重置游戏","dark")
     else btn("restart",201,y+319,150,41,"放弃本局","dark") end
     P.rule(y+386,305)
     line(y+415,"喜欢游戏的话，麻烦帮忙在 TapTap 平台给一个",soft,13)
@@ -491,6 +491,14 @@ function M.draw(app)
         line(y+104,note.date.."    "..note.title,gold,18)
         for i,str in ipairs(note.items) do text(43,y+119+math.min(36,202/#note.items)*i,"·   "..str,15,white,"l",nil,304) end
         btn("close",75,y+343,240,45,"知道了","jade")
+    elseif m=="resetGameConfirm" then
+        local y=box(app,"确认重置游戏？",326)
+        line(y+108,"经营金币、仓库核桃和未开青皮都会清空",red,16)
+        line(y+144,"重置后将以 2,000 金币全新开局",white,15)
+        line(y+178,"云端盈利榜纪录与音效设置会保留",soft,13.5)
+        local blocked=(app.store.data.pending~=nil or app.rank.busy)
+        btn("close",41,y+236,141,49,"我再想想","ink")
+        btn("confirmResetGame",201,y+236,146,49,"确认重置",blocked and "dull" or "lacquer")
     elseif m=="restart" then
         local y=box(app,"放弃本局？",304)
         line(y+113,"当前这局的资金和核桃都会清空",red,17)

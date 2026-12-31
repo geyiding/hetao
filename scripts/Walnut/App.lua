@@ -1003,6 +1003,36 @@ function App:act(k,i)
         else self:message(st.status) end
     elseif (k=="again" or k=="reset") and not s.business then
         self:fresh() cue="pick" self.lock=.32
+    elseif k=="resetGamePrompt" and s.business then
+        self:pushModal("resetGameConfirm")
+    elseif k=="confirmResetGame" and self.modal=="resetGameConfirm" then
+        if st.data.pending or self.rank.busy then
+            self:message("配对卡核实中，请稍后再重置")
+            return
+        end
+        self:cancelPointer()
+        Ads.dispose()
+        local d=st.data
+        local freshSeed=seed()
+        d.business=G.new(freshSeed,true)
+        d.run=G.new((freshSeed+64123)%2147483647)
+        d.started=false
+        self.filter=nil
+        self.catalogPage=1
+        self.catalogSel=1
+        self.catalogFruit=nil
+        self.streetPageNumber=1
+        self.openOrigin="market"
+        self.s=d.business
+        self:go("market")
+        self.fx=nil
+        self.lock=.32
+        if st:commit() then
+            self:message("已重置游戏，重新以 ¥2,000 开局")
+        else
+            self:message(st.status)
+        end
+        cue="slide"
     elseif k=="tagHelp" and i then
         self.tagHelpItem=i
         self:pushModal("tagHelp")
