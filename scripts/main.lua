@@ -1,5 +1,6 @@
 -- 《开个核桃》 TapTap Maker / UrhoX
 local UI=require("urhox-libs/UI")
+local Telemetry=require("Walnut/Telemetry")
 local App=require("Walnut/App")
 local Store=require("Walnut/Store")
 local Audio=require("Walnut/Audio")
@@ -43,7 +44,24 @@ local function layout(force)
 end
 function Start()
     graphics.windowTitle="开个核桃"
-    app=App.new()
+    -- Earliest safe lifecycle initialization for GameGrowth SDK:
+    -- read minimal save progress first (default 2,000 start cash is NOT progress),
+    -- and always initialize before 3D scene / UI / audio setup.
+    local okApp, appOrErr = pcall(App.new)
+    local isOldUser = nil
+    if okApp and appOrErr and appOrErr.store and appOrErr.store.data then
+        local d = appOrErr.store.data
+        local bizOpened = d.business and (d.business.opened or 0) or 0
+        local runOpened = d.run and (d.run.opened or 0) or 0
+        local games = d.games or 0
+        isOldUser = (bizOpened > 0 or runOpened > 0 or games > 0)
+    end
+    Telemetry.init(isOldUser)
+    if not okApp then error(appOrErr) end
+    app = appOrErr
+    app:syncPage()
+    Telemetry.milestone("new_user", "进入市集")
+
     Stage.init()
     layout(true)
     UI.Init({theme="default-dark",scale=scale,fonts={
@@ -84,12 +102,16 @@ function WalnutFocus(_,ev)
     Audio.paused=not focus
     app:cancelPointer()
     Audio.refresh()
-    if not focus and app.store.dirty then app.store:commit() end
+    if not focus then
+        if app.store.dirty then app.store:commit() end
+        Telemetry.flush()
+    end
     if focus then app.rank:sync(app.modal=="rank" and app.boardTab~="local") end
 end
 function Stop()
     if app then app:cancelPointer() end
     if app and app.store.dirty then app.store:commit() end
+    Telemetry.flush()
     if app then app.rank.epoch=app.rank.epoch+1 end
     Audio.paused=true
     if Audio.prefs then Audio.refresh() end

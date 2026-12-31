@@ -1,7 +1,9 @@
 -- Private to the business warehouse. Daily-capped smooth progressive patina workbench.
 local C=require("Walnut/Care")
+local D=require("Walnut/Data")
 local Audio=require("Walnut/Audio")
 local Stage=require("Walnut/StageWidget")
+local Telemetry=require("Walnut/Telemetry")
 local B={}
 local min,max,sin=math.min,math.max,math.sin
 
@@ -195,6 +197,8 @@ function B.tick(app,dt)
             b.autoRub=false
             b.doneToday=true
             B.save(app)
+            Telemetry.trackCareDailyDone(D.title(b.w),C.styleInfo(b.w).name,C.progress(b.w),C.stages[stage],C.appraise(b.w))
+            Telemetry.milestone("new_user","首次完成今日盘玩")
             app:message("已玉化大成！身价涨至 ¥"..tostring(C.appraise(b.w)))
         end
         Audio.play(stage==5 and "big" or "ding",.7)
@@ -203,6 +207,8 @@ function B.tick(app,dt)
         b.autoRub=false
         b.reveal=b.age
         B.save(app)
+        Telemetry.trackCareDailyDone(D.title(b.w),C.styleInfo(b.w).name,C.progress(b.w),C.stages[stage],C.appraise(b.w))
+        Telemetry.milestone("new_user","首次完成今日盘玩")
         Audio.play("ding",.75)
         app:message("今日盘玩已完成！皮色已润深，明天再来继续养")
     end

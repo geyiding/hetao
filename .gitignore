@@ -70,3 +70,10 @@ CLAUDE.md
 
 # Maker 默认忽略规则（自动补充；平台内容不应提交）
 /.cache/
+
+# GameGrowth SDK runtime state (identity, config cache, queue, perf budget)
+gamealgo_sdk_storage_v1.json
+gamealgo_sdk_storage_v1.backup.json
+gaq_*.json
+gamealgo_perf_budget_v1.json
+gamealgo_perf_budget_v1.backup.json

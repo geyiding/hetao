@@ -9,6 +9,7 @@ local Store=require("Walnut/Store")
 local Rank=require("Walnut/Rank")
 local Notes=require("Walnut/UpdateNotes")
 local Ads=require("Walnut/Ads")
+local Telemetry=require("Walnut/Telemetry")
 local App={}
 App.__index=App
 local min,max,abs,sin=math.min,math.max,math.abs,math.sin
@@ -91,6 +92,60 @@ end
 function App:popModal()
     local prev=table.remove(self.modalStack)
     self.modal=prev
+end
+-- Sync current business page, session state, and discrete ad-entry offers (never called inside render/update loops).
+function App:syncPage()
+    local s=self.s
+    if not s then return end
+    local page,phase="经营市集","lobby"
+    local offerTag,offerScene=nil,nil
+    if self.bench then
+        page,phase="盘玩台","gameplay"
+    elseif self.guide then
+        page,phase="核桃图鉴","lobby"
+    elseif self.modal=="catalog" then
+        page,phase="我的仓库","lobby"
+        if s.business and self.filter=="sealed" then
+            offerTag,offerScene="warehouse_sealed3","仓库未开匣"
+        end
+    elseif self.modal=="rank" then
+        page,phase="盈利榜","lobby"
+    elseif self.modal=="arena" or self.modal=="raceMenu" then
+        page,phase="竞技场入口","lobby"
+    elseif self.booth then
+        page,phase="成品街","lobby"
+        if s.business then offerTag,offerScene="finished_street_refresh","成品街" end
+    elseif s.stage=="knife" or s.stage=="window" then
+        page,phase="开皮擦窗","gameplay"
+    elseif s.stage=="clean" then
+        page,phase="刷洗核桃","gameplay"
+    elseif s.stage=="result" then
+        page,phase="开果结算","settlement"
+    elseif s.stage=="end" then
+        page,phase="竞技场结算","settlement"
+    elseif not s.business then
+        page,phase="竞技场市集","gameplay"
+        if s.stage=="market" and self.page=="market" then
+            if G.closed(s) then
+                offerTag,offerScene="arena_extra6","竞技场收摊"
+            elseif not G.canBuy(s) then
+                offerTag,offerScene="arena_fund1000","竞技场缺筹码"
+            end
+        end
+    elseif self.page=="bag" then
+        local w=s.bag[self.index]
+        page=(not self.single or (w and w.b)) and "仓库配对" or "藏品鉴赏"
+        phase="gameplay"
+    end
+    Telemetry.setPage(page,phase)
+    Telemetry.syncSessionState(s)
+    local offerKey=offerTag and (offerTag..":"..page..":"..tostring(self.filter or "")..":"..tostring(s.opened or 0)) or nil
+    if offerTag and offerKey~=self.lastOfferKey then
+        self.lastOfferKey=offerKey
+        Ads.offer(offerTag,offerScene)
+    elseif not offerTag then
+        self.lastOfferKey=nil
+    end
 end
 function App:openCatalog(filter,keepFruit)
     local Drawers=require("Walnut/Drawers")
@@ -315,6 +370,8 @@ function App:fresh()
     local d=self.store.data
     d.run=G.new(seed())
     d.started=true
+    Telemetry.milestone("global","首次开启竞技场")
+    Telemetry.startArenaRun(d.run.startCash or G.START)
     self:switchMode(d.run)
     if not self.store:commit() then self:message(self.store.status) end
 end
@@ -400,22 +457,26 @@ function App:act(k,i)
         return
     end
     if self.bench and Bench.act(self,k,i) then
+        self:syncPage()
         self:pose()
         Audio.play("tap")
         return
     end
     if k=="care" then
         Bench.enter(self,"detail")
+        self:syncPage()
         self:pose()
         Audio.play("pick")
         return
     elseif self.guide then
         if k=="backGuide" then self.guide=nil else Guide.action(self.guide,k,i) end
+        self:syncPage()
         self:pose()
         Audio.play("tap")
         return
     elseif k=="guide" then
         self.guide=Guide.open(self)
+        self:syncPage()
         self:pose()
         cue="slide"
     elseif k=="arena" and s.business then
@@ -444,6 +505,11 @@ function App:act(k,i)
         end
     elseif k=="openStoredDirect" and self.modal=="catalog" then
         if G.unseal(s,i) then
+            local w=s.current
+            if w then
+                Telemetry.milestone("new_user","买下首颗青皮")
+                Telemetry.startWalnutOpen(s,w,D.title(w),D.guaranteeInfo(w).short)
+            end
             self.catalogFruit=nil
             self.openOrigin="sealed"
             self:go("market") self.lock=.25 changed=true cue="pick"
@@ -454,6 +520,7 @@ function App:act(k,i)
         self:go("bag",i)
         self.catalogFruit=targetFruit
         Bench.enter(self,"catalog")
+        self:syncPage()
         self:pose()
         Audio.play("pick")
         return
@@ -520,11 +587,14 @@ function App:act(k,i)
         self:resetView()
     elseif k=="buySealed" then
         if G.buy(s,s.selected,true) then
+            Telemetry.milestone("new_user","买下首颗青皮")
             self:resetView() self:message("原封存入仓库，另两颗还在摊上")
             self.lock=.36 changed=true cue="pick"
         end
     elseif k=="stash" then
+        local stashedFruit=s.current
         if G.stash(s) then
+            if stashedFruit then Telemetry.endWalnutOpen(stashedFruit,"quit",stashedFruit.cost or 0,"原封存回") end
             local fromSealed=(s.business and self.openOrigin=="sealed")
             self.openOrigin="market"
             if fromSealed then self:openCatalog("sealed") else self:go("market") end
@@ -534,12 +604,22 @@ function App:act(k,i)
         self.greenIndex=i self:pushModal("sealed")
     elseif k=="openStored" and self.modal=="sealed" then
         if G.unseal(s,self.greenIndex) then
+            local w=s.current
+            if w then
+                Telemetry.milestone("new_user","买下首颗青皮")
+                Telemetry.startWalnutOpen(s,w,D.title(w),D.guaranteeInfo(w).short)
+            end
             self.openOrigin="sealed"
             self:go("market") self.lock=.25 changed=true cue="pick"
         end
     elseif k=="cancelStored" then self:popModal()
     elseif k=="buy" then
         if G.buy(s,s.selected) then
+            local w=s.current
+            if w then
+                Telemetry.milestone("new_user","买下首颗青皮")
+                Telemetry.startWalnutOpen(s,w,D.title(w),D.guaranteeInfo(w).short)
+            end
             self.openOrigin="market"
             self:resetView()
             changed=true cue="pick" self.lock=.26
@@ -555,6 +635,7 @@ function App:act(k,i)
     elseif k=="wide" then self.radius=.245 self.cleaning=false self.inspectOnly=false
     elseif k=="cut" then
         if G.cut(s) then
+            Telemetry.milestone("new_user","首次一刀开尖")
             self:resetView()
             self:startFx("cut",.64)
             changed=true cue="cut"
@@ -563,6 +644,7 @@ function App:act(k,i)
         local theta=self.spec.tilt
         local orientation=self.spin
         if G.strip(s) then
+            Telemetry.milestone("new_user","首次一刀开尖")
             self:resetView()
             self:startFx("peel",.74)
             self.fx.fromSpin=orientation
@@ -585,6 +667,14 @@ function App:act(k,i)
         local dealPrice=wasWindow and (soldFruit and G.offer(soldFruit) or 0) or (soldFruit and D.payout(soldFruit) or 0)
         local origin=self.openOrigin
         if G.dispose(s,keep) then
+            if soldFruit then
+                local settlePayout=wasWindow and dealPrice or (keep and (soldFruit.value or 0) or dealPrice)
+                local settleWay=wasWindow and "开窗转手" or keep and "存入仓库" or (dealPrice==0 and "丢弃废果" or "全剥卖出")
+                local res=(settlePayout>=(soldFruit.cost or 0)) and "win" or "lose"
+                Telemetry.endWalnutOpen(soldFruit,res,settlePayout,settleWay)
+                Telemetry.milestone("new_user","首次卖出或入库")
+                if s.business and (s.opened or 0)>=10 then Telemetry.milestone("global","累计开果十颗") end
+            end
             self.openOrigin="market"
             if wasWindow and soldFruit then
                 self:go("market")
@@ -637,6 +727,7 @@ function App:act(k,i)
     elseif k=="shop" and s.business and s.stage=="market" then
         changed=G.openStreet(s)
         self:go("shop")
+        Telemetry.milestone("global","首次逛成品街")
         cue=#self.booth.hits>0 and "ding" or "slide"
     elseif self.booth and k=="streetMate" then
         local row=self.booth.detail
@@ -818,6 +909,8 @@ function App:act(k,i)
         local newIdx=G.recombine(s,sw.pairIdx,sw.keepSide,sw.singleIdx)
         if newIdx then
             local np=s.bag[newIdx]
+            Telemetry.trackPair(s,np,D.title(np.a),"换伴重组")
+            Telemetry.milestone("new_user","首次配成对子")
             self:go("bag",newIdx)
             self:startFx("pair",.68)
             self:message(string.format("换伴重组成功！%s · %.1f%%（老伴已退回仓库）",np.grade,D.pairPct(np)))
@@ -868,6 +961,8 @@ function App:act(k,i)
         if s.bag[idx] and s.bag[idx].reserved or k=="combine" and s.bag[self.index].reserved then self:message("配对卡待核实，暂不能合对") return end
         if G.combine(s,idx,self.index,false) then
             local np=s.bag[#s.bag]
+            Telemetry.trackPair(s,np,D.title(np.a),"新配成对")
+            Telemetry.milestone("new_user","首次配成对子")
             self:go("bag",#s.bag)
             self:startFx("pair",.68)
             self:message(string.format("结缘成对！%s · %.1f%%（合价 ¥%d）",np.grade,D.pairPct(np),np.value))
@@ -898,7 +993,10 @@ function App:act(k,i)
         if s.opened<1 and s.paid==0 then self:message("先挑一颗青皮，再结账离场")
         else self:pushModal("exit") end
     elseif k=="confirm" and not s.business and self.modal=="exit" then
+        local cap=G.baseCapital(s)
         if st:finish(Rank.day(st.uid)) then
+            Telemetry.endArenaRun(s,cap)
+            Telemetry.milestone("global","完成首局竞技结算")
             self:go("market")
             self.rank:sync(false)
             if s.record or s.final>=1500 then self:startFx("finish",.55) cue="big" else cue="cash" end
@@ -940,6 +1038,7 @@ function App:act(k,i)
     end
     local unchangedBag=k=="shuffle" or k=="cut" or k=="strip"
     if changed and not st:commit(unchangedBag and "rub" or nil) then self:message(st.status) end
+    self:syncPage()
     if cue then Audio.play(cue) end
 end
 function App:pick(x,y)
@@ -1166,6 +1265,10 @@ function App:tick(dt,real)
             assert(G.finishClean(self.s))
             if not self.store:commit("rub") then self:message(self.store.status) end
             local w=self.s.current
+            Telemetry.milestone("new_user","首次剥出成品")
+            if w and (w.ribs or 2)>=3 then Telemetry.milestone("global","首次开出多棱") end
+            if self.s.business and (self.s.opened or 0)>=10 then Telemetry.milestone("global","累计开果十颗") end
+            self:syncPage()
             local tier=outcomeTier(w)
             self.fx={t=0,kind=tier}
             self.lock=tier=="big" and .52 or tier=="ruin" and .34 or .22

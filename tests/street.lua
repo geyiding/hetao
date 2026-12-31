@@ -41,31 +41,33 @@ assert(#G.stand(rich,8)==0 and not G.order(rich,1,8) and G.valid(rich))
 local arena=G.new(21023)
 assert(not G.openStreet(arena) and not G.refreshStreet(arena) and #G.stand(arena,2)==0)
 local old=sdk
-local ad={}
-function ad:onClose(cb) self.close=cb end
-function ad:onError(cb) self.failed=cb end
-function ad:offClose() end
-function ad:offError() end
-function ad:destroy() end
-function ad:load(cb) cb({success=true}) end
-function ad:show() end
-sdk={RewardedVideoAd=ad}
+local lastCb=nil
+local nextAccept=true
+sdk={
+    ShowRewardVideoAd=function(_,cb)
+        lastCb=cb
+        return nextAccept
+    end,
+}
 local before=s.street
 local times=0
 local opts={tag="finished_street_refresh",onReward=function()
     times=times+1
     assert(G.refreshStreet(s))
 end}
+-- 1) Accepted, closed before completion (success=false): no reward, still tracks ad_view via GameAlgo.ShowRewardVideoAd
 assert(A.watch(opts) and not A.watch(opts))
-ad.close({isEnded=false})
+lastCb({success=false,code=0})
 assert(before==s.street and times==0)
+-- 2) Host rejects request (accepted=false): recovers cleanly & auto-tracks ad_fail
+nextAccept=false
+assert(not A.watch(opts) and not A.busy() and before==s.street and times==0)
+-- 3) Accepted & completed (success=true, missing trackId + duplicate callback): rewards exactly once!
+nextAccept=true
 assert(A.watch(opts))
-ad.failed({code=1})
-assert(before==s.street and times==0)
-assert(A.watch(opts))
-local cb=ad.close
-cb({isEnded=true})
-cb({isEnded=true})
+local cb=lastCb
+cb({success=true})
+cb({success=true})
 assert(times==1 and before~=s.street and #G.stand(s,20)==3 and G.valid(s))
 assert(s.seed==seed and not G.order(s,3,20,w))
 sdk=old

@@ -2,6 +2,7 @@
 local D=require("Walnut/Data")
 local Rub=require("Walnut/Rub")
 local Care=require("Walnut/Care")
+local Telemetry=require("Walnut/Telemetry")
 local G={LIMIT=12,START=2000,LEGACY_START=1000}
 local function bestAffordable(s)
     for _,i in ipairs({2,1,3}) do if s.stock[i].cost<=s.cash then return i end end
@@ -40,10 +41,12 @@ end
 local function pay(s,amount)
     s.cash=s.cash-amount
     s.paid=s.paid+amount
+    Telemetry.spendGold(s,amount)
 end
 local function earn(s,amount)
     s.cash=s.cash+amount
     s.sold=s.sold+amount
+    Telemetry.gainGold(s,amount,"gameplay")
 end
 function G.buy(s,i,stash)
     if s.stage~="market" or G.closed(s) then return false end
@@ -411,8 +414,11 @@ function G.applyTicket(s,token)
     for i,a in ipairs(s.bag) do
         if a.reserved==token and G.canCard(a) then
             a.reserved=nil
-            s.bag[i]=G.cardPair(a)
+            local pair=G.cardPair(a)
+            s.bag[i]=pair
             s.pairs=s.pairs+1
+            Telemetry.trackPair(s,pair,D.title(a),"配对卡合成")
+            Telemetry.milestone("new_user","首次配成对子")
             return i
         end
     end
