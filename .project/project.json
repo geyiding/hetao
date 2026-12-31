@@ -5,14 +5,14 @@
     "id": "1534563900"
   },
   "entry": "main.lua",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "taptap_publish": {
     "title": "开个核桃",
     "description": "经营核桃摊，挑果、擦皮、刷洗、找对，卖货或入库。竞技场每局一千本金、十二颗青皮，每天不限次，最高单局净盈利冲榜拿配对卡。",
     "category": "simulation",
     "screen_orientation": "portrait",
     "collection_type": "simulation",
-    "trial_note": "灵感来源于短视频，将一种融合了刺激博弈与文化的内容做入游戏！",
+    "trial_note": "灵感来源于短视频，将一种融合了刺激博弈与传统文化的内容做入游戏！",
     "app_platforms": "1,2",
     "app_id": 1232988,
     "developer_id": 393565,
@@ -54,7 +54,7 @@
       "title": "开个核桃",
       "description": "经营核桃摊，挑果、擦皮、刷洗、找对，卖货或入库。竞技场每局一千本金、十二颗青皮，每天不限次，最高单局净盈利冲榜拿配对卡。",
       "category": "simulation",
-      "trial_note": "灵感来源于短视频，将一种融合了刺激博弈与文化的内容做入游戏！",
+      "trial_note": "灵感来源于短视频，将一种融合了刺激博弈与传统文化的内容做入游戏！",
       "icon_url": "https://img-tc.tapimg.com/market/images/FkVgzq1xLeeTe0m9TasVbF_viFsl.png",
       "banner_url": "https://img-tc.tapimg.com/market/images/FlJjFHvXiQ8EsO_T_Igx2r4c2i-p.jpg",
       "square_promo_url": "https://img-tc.tapimg.com/market/images/FoGg_Jhr43ifPWFoIq40QQx30atI.jpg",
@@ -70,7 +70,7 @@
     "baseGameplayDemoVideoId": 6413195
   },
   "metadata": {
-    "updated_at": "2026-12-31T03:08:47.349Z"
+    "updated_at": "2026-12-31T03:15:52.766Z"
   },
   "test_qrcode": {
     "url": "https://img-tc.tapimg.com/market/images/FlqnfLeflszOae2jJ62GYDryV5Kr.png",
