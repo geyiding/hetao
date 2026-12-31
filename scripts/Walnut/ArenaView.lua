@@ -91,10 +91,11 @@ function A.draw(app,base,act)
         btn("shuffle",14,act,117,54,s.rerolled and "已换过" or "换一组 25",not s.rerolled and s.cash>=85 and "dark" or "dull")
         btn("buy",142,act,233,54,"开第 "..(s.opened+1).." 颗   ¥"..P.money(w.cost),"lacquer")
     elseif G.canBuy(s) then
-        btn("shuffle",14,act,117,54,s.rerolled and "已换过" or "换一组 25",not s.rerolled and s.cash>=85 and "dark" or "dull")
-        btn("cheaper",142,act,233,54,"选能买的","jade")
+        -- Selected lot exceeds remaining chips while a cheaper lot exists: let player either pick the cheaper one OR watch ad for +1,000 chips immediately!
+        btn("cheaper",14,act,117,54,"选能买的","ink",nil,nil,16)
+        btn("adArenaFund",142,act,233,54,Ads.label("看广告领 1,000 筹码"),busy and "dull" or "jade","adArenaFund",nil,16)
     else
-        -- Arena 1,000 chips exhausted: offer rewarded ad for +1,000 chips alongside sell/exit!
+        -- Arena chips cannot afford any lot on table: offer rewarded ad for +1,000 chips alongside sell/exit!
         btn("adArenaFund",14,act,224,54,Ads.label("看广告领 1,000 筹码"),busy and "dull" or "jade","adArenaFund",nil,16)
         if #s.bag>0 then
             btn("sellLots",246,act,130,54,"卖藏品","dark","bag",nil,16)

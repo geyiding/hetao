@@ -434,12 +434,17 @@ function G.adArenaExtra(s)
     s.rerolled=false
     return true
 end
--- Rewarded ad #2: Arena out of affordable chips -> watch ad for +1,000 chips.
+-- Rewarded ad #2: Arena cannot afford the selected walnut (or any walnut) -> watch ad for +1,000 chips.
+function G.needsArenaFund(s)
+    if not s or s.business or s.stage~="market" or G.closed(s) then return false end
+    local w=s.stock and s.stock[s.selected]
+    return not G.canBuy(s) or (w~=nil and w.cost>s.cash)
+end
 function G.adArenaFund(s)
-    if s.business or s.stage~="market" or G.closed(s) or G.canBuy(s) then return false end
+    if not G.needsArenaFund(s) then return false end
     s.adFund=(s.adFund or 0)+1000
     s.cash=s.cash+1000
-    s.selected=bestAffordable(s)
+    if not s.stock[s.selected] then s.selected=bestAffordable(s) end
     return true
 end
 -- Rewarded ad #3: Warehouse "未开" filter -> watch ad for 3 random sealed green walnuts.

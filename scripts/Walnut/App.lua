@@ -180,7 +180,7 @@ function App:syncPage()
         if s.stage=="market" and self.page=="market" then
             if G.closed(s) then
                 offerTag,offerScene="arena_extra6","竞技场收摊"
-            elseif not G.canBuy(s) then
+            elseif G.needsArenaFund(s) then
                 offerTag,offerScene="arena_fund1000","竞技场缺筹码"
             end
         end
@@ -482,7 +482,7 @@ function App:act(k,i)
         end,"奖励已发放！本局可再开 6 颗青皮")
         return
     elseif k=="adArenaFund" then
-        if s.business or s.stage~="market" or G.closed(s) or G.canBuy(s) then return end
+        if not G.needsArenaFund(s) then return end
         self:watchAd("arena_fund1000",function(run)
             if G.adArenaFund(run) then
                 self:resetView()
