@@ -1,5 +1,5 @@
 local A={}
-local files={market="Audio/market.mp3",cut="Audio/cut.mp3",peel="Audio/peel.mp3",cash="Audio/cash.mp3",
+local files={market="audio/music_1798685307205.ogg",cut="Audio/cut.mp3",peel="Audio/peel.mp3",cash="Audio/cash.mp3",
     cash_big="audio/sfx/walnut_cash_big.mp3",spend="audio/sfx/walnut_spend.mp3",
     big="Audio/big.mp3",tap="Audio/tap.wav",pick="Audio/pick.wav",ding="Audio/ding.wav",drop="Audio/drop.wav",slide="Audio/slide.wav"}
 local tracks={}
@@ -24,7 +24,7 @@ function A.refresh()
     if not A.prefs.music or A.paused then A.music:Stop() return end
     if A.unlocked and not A.music.playing then
         local m=sound("market")
-        if m then m.looped=true A.music:Play(m,0,.24) end
+        if m then m.looped=true A.music:Play(m,0,.28) end
     end
 end
 function A.unlock()
