@@ -5,7 +5,7 @@
     "id": "1534563900"
   },
   "entry": "main.lua",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "taptap_publish": {
     "title": "开个核桃",
     "description": "经营核桃摊，挑果、擦皮、刷洗、找对，卖货或入库。竞技场每局一千本金、十二颗青皮，每天不限次，最高单局净盈利冲榜拿配对卡。",
@@ -70,7 +70,7 @@
     "baseGameplayDemoVideoId": 6413195
   },
   "metadata": {
-    "updated_at": "2026-12-31T05:16:22.884Z",
+    "updated_at": "2026-12-31T05:16:36.886Z",
     "promo_dependent_hash": "4c968448ae6236a1308a28163c27d687"
   },
   "test_qrcode": {

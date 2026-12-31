@@ -78,29 +78,52 @@ function A.draw(app,base,act)
     local busy=Ads.busy()
     if not w then
         local lim=G.limit(s)
+        local extraLeft=G.adExtraLeft(s)
         text(195,y+39+space*.26,lim.." 颗已开完",28,gold,nil,"brush")
-        text(195,y+39+space*.58,"看广告可再开 6 颗冲榜，或直接折现离场",14.5,white,nil,nil,354)
-        btn("adArenaExtra",14,act,202,55,Ads.label("看广告再开 6 颗"),busy and "dull" or "jade","adArenaExtra",nil,16)
-        btn("finalExit",224,act,152,55,"折现 ¥"..P.money(G.total(s)),busy and "dull" or "lacquer","exit",nil,16)
+        if extraLeft>0 then
+            text(195,y+39+space*.58,string.format("看广告可再开 6 颗冲榜（本局剩 %d/%d 次），或折现离场",extraLeft,G.MAX_AD_EXTRA),14,white,nil,nil,362)
+            btn("adArenaExtra",14,act,206,55,Ads.label(string.format("广告再开6颗 (%d/%d)",extraLeft,G.MAX_AD_EXTRA)),busy and "dull" or "jade","adArenaExtra",nil,14.5)
+            btn("finalExit",228,act,148,55,"折现 ¥"..P.money(G.total(s)),busy and "dull" or "lacquer","exit",nil,15.5)
+        else
+            text(195,y+39+space*.58,"本局加开次数已用完（限 "..G.MAX_AD_EXTRA.." 次），请折现离场结算",14,white,nil,nil,354)
+            btn("finalExit",44,act,302,55,"结账折现   ¥"..P.money(G.total(s)),"lacquer","exit",nil,16.5)
+        end
         return
     end
     text(195,y+39+space*.15,D.title(w),24,white,nil,"brush",340)
     text(195,y+39+space*.39,string.format("%.1f mm   ·   %d g",w.outer,w.grams),14.5,gold,nil,"bold",340)
     P.huskTagCloud(D.huskTags(w),y+39+space*.74,364,true)
+    local fundLeft=G.adFundLeft(s)
     if w.cost<=s.cash then
         btn("shuffle",14,act,117,54,s.rerolled and "已换过" or "换一组 25",not s.rerolled and s.cash>=85 and "dark" or "dull")
         btn("buy",142,act,233,54,"开第 "..(s.opened+1).." 颗   ¥"..P.money(w.cost),"lacquer")
     elseif G.canBuy(s) then
-        -- Selected lot exceeds remaining chips while a cheaper lot exists: let player either pick the cheaper one OR watch ad for +1,000 chips immediately!
-        btn("cheaper",14,act,117,54,"选能买的","ink",nil,nil,16)
-        btn("adArenaFund",142,act,233,54,Ads.label("看广告领 1,000 筹码"),busy and "dull" or "jade","adArenaFund",nil,16)
-    else
-        -- Arena chips cannot afford any lot on table: offer rewarded ad for +1,000 chips alongside sell/exit!
-        btn("adArenaFund",14,act,224,54,Ads.label("看广告领 1,000 筹码"),busy and "dull" or "jade","adArenaFund",nil,16)
-        if #s.bag>0 then
-            btn("sellLots",246,act,130,54,"卖藏品","dark","bag",nil,16)
+        -- Selected lot exceeds remaining chips while a cheaper lot exists: let player pick cheaper or watch ad (if quota remains).
+        if fundLeft>0 then
+            btn("cheaper",14,act,117,54,"选能买的","ink",nil,nil,16)
+            btn("adArenaFund",142,act,233,54,Ads.label(string.format("广告领1000筹码 (%d/%d)",fundLeft,G.MAX_AD_FUND)),busy and "dull" or "jade","adArenaFund",nil,14.5)
         else
-            btn("shortExit",246,act,130,54,"结账离场","lacquer","exit",nil,16)
+            btn("cheaper",14,act,174,54,"选能买的","jade",nil,nil,16)
+            if #s.bag>0 then
+                btn("sellLots",198,act,177,54,"卖藏品补筹码","dark","bag",nil,15)
+            else
+                btn("adArenaFund",198,act,177,54,"领筹码已用完 (0/"..G.MAX_AD_FUND..")","dull","adArenaFund",nil,13.5)
+            end
+        end
+    else
+        -- Arena chips cannot afford any lot on table: offer rewarded ad (if quota remains) alongside sell/exit.
+        if fundLeft>0 then
+            btn("adArenaFund",14,act,224,54,Ads.label(string.format("广告领1000筹码 (%d/%d)",fundLeft,G.MAX_AD_FUND)),busy and "dull" or "jade","adArenaFund",nil,14.5)
+            if #s.bag>0 then
+                btn("sellLots",246,act,130,54,"卖藏品","dark","bag",nil,16)
+            else
+                btn("shortExit",246,act,130,54,"结账离场","lacquer","exit",nil,16)
+            end
+        elseif #s.bag>0 then
+            btn("sellLots",14,act,175,54,"卖藏品补筹码","jade","bag",nil,15.5)
+            btn("shortExit",200,act,175,54,"结账离场","lacquer","exit",nil,15.5)
+        else
+            btn("shortExit",44,act,302,54,"筹码不足 · 结账离场","lacquer","exit",nil,16)
         end
     end
 end

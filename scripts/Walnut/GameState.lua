@@ -3,7 +3,7 @@ local D=require("Walnut/Data")
 local Rub=require("Walnut/Rub")
 local Care=require("Walnut/Care")
 local Telemetry=require("Walnut/Telemetry")
-local G={LIMIT=12,START=1000,BIZ_START=2000,LEGACY_START=1000}
+local G={LIMIT=12,START=1000,BIZ_START=2000,LEGACY_START=1000,MAX_AD_EXTRA=2,MAX_AD_FUND=2}
 local function bestAffordable(s)
     for _,i in ipairs({2,1,3}) do if s.stock[i].cost<=s.cash then return i end end
     return 1
@@ -507,18 +507,22 @@ function G.applyTicket(s,token)
     end
     return false
 end
--- Rewarded ad #1: Arena reached opening limit -> watch ad for +6 more walnuts.
+-- Rewarded ad #1: Arena reached opening limit -> watch ad for +6 more walnuts (max 2 times per run).
+function G.adExtraUsed(s) return math.floor(((s and s.extraLimit) or 0)/6) end
+function G.adExtraLeft(s) return math.max(0,G.MAX_AD_EXTRA-G.adExtraUsed(s)) end
 function G.adArenaExtra(s)
-    if s.business or s.stage~="market" or not G.closed(s) then return false end
+    if s.business or s.stage~="market" or not G.closed(s) or G.adExtraLeft(s)<=0 then return false end
     s.extraLimit=(s.extraLimit or 0)+6
     s.stock=D.basket(s)
     s.selected=bestAffordable(s)
     s.rerolled=false
     return true
 end
--- Rewarded ad #2: Arena cannot afford the selected walnut (or any walnut) -> watch ad for +1,000 chips.
+-- Rewarded ad #2: Arena cannot afford the selected walnut (or any walnut) -> watch ad for +1,000 chips (max 2 times per run).
+function G.adFundUsed(s) return math.floor(((s and s.adFund) or 0)/1000) end
+function G.adFundLeft(s) return math.max(0,G.MAX_AD_FUND-G.adFundUsed(s)) end
 function G.needsArenaFund(s)
-    if not s or s.business or s.stage~="market" or G.closed(s) then return false end
+    if not s or s.business or s.stage~="market" or G.closed(s) or G.adFundLeft(s)<=0 then return false end
     local w=s.stock and s.stock[s.selected]
     return not G.canBuy(s) or (w~=nil and w.cost>s.cash)
 end

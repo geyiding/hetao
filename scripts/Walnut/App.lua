@@ -180,7 +180,9 @@ function App:syncPage()
         page,phase="竞技场市集","gameplay"
         if s.stage=="market" and self.page=="market" then
             if G.closed(s) then
-                offerTag,offerScene="arena_extra6","竞技场收摊"
+                if G.adExtraLeft(s)>0 then
+                    offerTag,offerScene="arena_extra6","竞技场收摊"
+                end
             elseif G.needsArenaFund(s) then
                 offerTag,offerScene="arena_fund1000","竞技场缺筹码"
             end
@@ -466,6 +468,10 @@ function App:act(k,i)
         return
     elseif k=="adArenaExtra" then
         if s.business or s.stage~="market" or not G.closed(s) then return end
+        if G.adExtraLeft(s)<=0 then
+            self:message("本局加开次数已用完（限 "..G.MAX_AD_EXTRA.." 次）")
+            return
+        end
         self:watchAd("arena_extra6",function(run)
             if G.adArenaExtra(run) then
                 self:resetView()
@@ -475,6 +481,11 @@ function App:act(k,i)
         end,"奖励已发放！本局可再开 6 颗青皮")
         return
     elseif k=="adArenaFund" then
+        if s.business or s.stage~="market" or G.closed(s) then return end
+        if G.adFundLeft(s)<=0 then
+            self:message("本局领筹码次数已用完（限 "..G.MAX_AD_FUND.." 次）")
+            return
+        end
         if not G.needsArenaFund(s) then return end
         self:watchAd("arena_fund1000",function(run)
             if G.adArenaFund(run) then
