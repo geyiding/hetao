@@ -47,7 +47,7 @@
   "dc_publish_sync": {
     "synced": true,
     "dcVersion": "V-20261229",
-    "dcStatus": "INIT",
+    "dcStatus": "WAITING",
     "baseFields": {
       "info.trailer.video_id": null,
       "info.trailer.video_title": null,
@@ -70,7 +70,8 @@
     "baseGameplayDemoVideoId": 6413195
   },
   "metadata": {
-    "updated_at": "2026-12-31T03:15:52.766Z"
+    "updated_at": "2026-12-31T03:17:12.341Z",
+    "promo_dependent_hash": "4c968448ae6236a1308a28163c27d687"
   },
   "test_qrcode": {
     "url": "https://img-tc.tapimg.com/market/images/FlqnfLeflszOae2jJ62GYDryV5Kr.png",
