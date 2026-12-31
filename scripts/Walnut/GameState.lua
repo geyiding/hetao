@@ -2,13 +2,13 @@
 local D=require("Walnut/Data")
 local Rub=require("Walnut/Rub")
 local Care=require("Walnut/Care")
-local G={LIMIT=12,START=1000}
+local G={LIMIT=12,START=2000,LEGACY_START=1000}
 local function bestAffordable(s)
     for _,i in ipairs({2,1,3}) do if s.stock[i].cost<=s.cash then return i end end
     return 1
 end
 function G.new(seed,business)
-    local s={business=business or nil,seed=math.max(1,math.floor(seed)%2147483647),cash=G.START,opened=0,stage="market",
+    local s={business=business or nil,seed=math.max(1,math.floor(seed)%2147483647),startCash=G.START,cash=G.START,opened=0,stage="market",
         pairs=0,bag={},sealed={},shop={},stock={},perks={false,false,false,false,false,false},offers={},
         high=0,highName="",paid=0,sold=0,full=0,rerolled=false,taughtPair=false}
     s.stock=D.basket(s)
@@ -27,7 +27,7 @@ function G.total(s)
     return n
 end
 function G.limit(s) return G.LIMIT+(s.extraLimit or 0) end
-function G.baseCapital(s) return G.START+(s.adFund or 0) end
+function G.baseCapital(s) return (s and s.startCash or G.LEGACY_START)+(s and s.adFund or 0) end
 function G.closed(s) return not s.business and s.opened>=G.limit(s) end
 function G.canBuy(s)
     if G.closed(s) then return false end
@@ -477,6 +477,7 @@ local function fruit(w)
 end
 function G.valid(s)
     if type(s)~="table" or not amount(s.cash) or not amount(s.opened)
+        or (s.startCash~=nil and (not amount(s.startCash) or s.startCash<1000 or s.startCash>100000))
         or (s.extraLimit~=nil and not amount(s.extraLimit))
         or (s.adFund~=nil and not amount(s.adFund))
         or (s.lossStreak~=nil and not amount(s.lossStreak))

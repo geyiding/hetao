@@ -5,7 +5,7 @@ local function run(seed,policy)
     local s=G.new(seed)
     local function check()
         assert(G.valid(s),s.stage)
-        assert(s.cash==1000+s.sold-s.paid)
+        assert(s.cash==G.baseCapital(s)+s.sold-s.paid)
     end
     check()
     assert(not G.strip(s) and not G.cut(s) and not G.sell(s,1))
@@ -65,13 +65,13 @@ for _,method in ipairs({"low","middle","high","bid","read","pair"}) do
         cuts=cuts+opened
         wins=wins+big
         losses=losses+ruin
-        if final<1000 then negative=negative+1 end
+        if final<G.START then negative=negative+1 end
     end
     table.sort(a)
     print(("%s n=%d mean=%.1f median=%d p95=%d loss=%.1f%% cuts=%.2f 3x=%d bust=%d"):format(method,n,sum/n,a[n//2],a[n*95//100],100*negative/n,cuts/n,wins,losses))
 end
 local s=G.new(12345)
-assert(G.shuffle(s) and not G.shuffle(s) and s.cash==975)
+assert(G.shuffle(s) and not G.shuffle(s) and s.cash==G.START-25)
 local w=s.stock[1]
 local b={}
 for k,v in pairs(w) do b[k]=v end

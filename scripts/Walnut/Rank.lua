@@ -2,7 +2,7 @@
 -- score on each board independently. Encoding reserves zero for no score.
 local Store=require("Walnut/Store")
 local Game=require("Walnut/GameState")
-local R={allKey="walnut_profit_v3",bookKey="walnut_season_v3",offset=Game.START+1}
+local R={allKey="walnut_profit_v3",bookKey="walnut_season_v3",offset=Game.LEGACY_START+1}
 function R.day(uid)
     local sec
     if uid=="guest" then sec=os.time()
@@ -204,7 +204,7 @@ function R:sync(show,tab)
         end
         local today=higher(oldDay,eligible(d.daily.day==day and d.daily.profit or nil))
         local all=higher(oldAll,higher(today,eligible(d.bestProfit)))
-        if legacy and legacy>0 then all=higher(all,legacy-Game.START) end
+        if legacy and legacy>0 then all=higher(all,legacy-Game.LEGACY_START) end
         local dateKey="d"..day
         local changed=false
         if today and entries[dateKey]==nil then entries[dateKey]="check" changed=true end

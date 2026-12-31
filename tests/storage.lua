@@ -19,8 +19,11 @@ do
     local biz=shelf.data.business
     assert(G.buy(biz,2) and G.strip(biz) and G.finishClean(biz) and G.dispose(biz,true))
     assert(G.openStreet(biz) and shelf:commit())
-    local w=G.stand(biz,20)[3]
-    assert(G.order(biz,3,20,w) and shelf:commit())
+    local pickSlot,w
+    for idx,item in ipairs(G.stand(biz,20)) do
+        if item.cost<=biz.cash then pickSlot,w=idx,item break end
+    end
+    assert(pickSlot and G.order(biz,pickSlot,20,w) and shelf:commit())
     local loaded=S.open(12)
     local saved=loaded.data.business
     assert(#G.stand(saved,20)==2 and saved.cash==biz.cash and saved.bag[2].seed==w.seed)
@@ -31,7 +34,7 @@ do
     disk={}
 end
 local st=S.open(94713)
-assert(st.rev==0 and st.data.run.cash==1000)
+assert(st.rev==0 and st.data.run.cash==G.START)
 local s=st.data.run
 assert(G.buy(s,2) and st:commit())
 local value=s.current.value
@@ -117,13 +120,13 @@ end
 GetUserNickname=function(args) args.onSuccess({{userId=100,nickname="核桃藏家"}}) end
 assert(not st:commit())
 local t=S.open(818)
-assert(t.data.best==0 and t.data.business.business and t.data.business.cash==1000)
+assert(t.data.best==0 and t.data.business.business and t.data.business.cash==G.START)
 local rank=R.new(t)
 local function finish(net)
     local s=G.new(943)
     t.data.run=s
     s.opened=1
-    s.cash=1000+net
+    s.cash=G.START+net
     s.sold=math.max(0,net)
     s.paid=math.max(0,-net)
     assert(t:finish(R.day(t.uid)) and not t.dirty)
@@ -217,15 +220,16 @@ local function topup(cash)
     local q=G.new(43)
     test.data.run=q
     q.adFund=1000 q.cash=cash q.opened=1
-    q.paid=math.max(0,2000-cash) q.sold=math.max(0,cash-2000)
+    local cap=G.baseCapital(q)
+    q.paid=math.max(0,cap-cash) q.sold=math.max(0,cash-cap)
     assert(test:finish(board.dayId))
     board:sync(true,"daily")
     assert(not board.failed)
 end
-topup(490)
+topup(G.START+1000-1510)
 assert(board:best("daily")==-1510 and board:best("total")==-1510)
 assert(not ints[tag] and not ints[R.allKey])
-topup(2381)
+topup(G.START+1000+381)
 assert(ints[tag]-R.offset==381 and ints[R.allKey]-R.offset==381)
 local today="d"..board.dayId
 for _,receipt in ipairs({"ready","claim-zero","another-device"}) do
