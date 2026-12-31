@@ -161,7 +161,14 @@ local function drawMatchHalo(app,a,b,pair,pct,isExisting,pairSwap,base)
     local pctText=shownPct>0 and string.format("%.1f%%",shownPct) or "--"
     text(195,by+18,pctText,25,not valid and red or high and 0xFFF2B8 or white,nil,"bold",108,255,true)
     if not isExisting then
-        local title=(pair and pair.grade) or (a.type~=b.type and "品种不同") or (a.ribs~=b.ribs and "棱数不同") or "尺寸差太大"
+        local maxW=max(a.weight or 0,b.weight or 0)
+        local maxDw=min(1.51,max(.85,maxW*.12+.01))
+        local title=(pair and pair.grade)
+            or (a.type~=b.type and "品种不同")
+            or ((a.ribs~=b.ribs or (a.shortRib or false)~=(b.shortRib or false)) and "棱数不同")
+            or ((a.pattern or 1)~=(b.pattern or 1) and "筋纹不同")
+            or (abs((a.weight or 0)-(b.weight or 0))>maxDw and "分量失衡")
+            or "尺寸差太大"
         local multTxt=pair and pair.mult and (" · ×"..string.format("%.2f",pair.mult)) or ""
         text(195,by+36,title..multTxt,11,accent,nil,"bold",110)
     else
@@ -183,7 +190,8 @@ local function drawMatchHalo(app,a,b,pair,pct,isExisting,pairSwap,base)
                 msg=string.format("原配 %.1f%%  ·  这颗 %s%.1f%%",pairSwap.oldPct,delta>=0 and "+" or "",delta)
                 pillBg,pillCol=0x261B12,soft
             else
-                msg="尺寸差距过大，换一颗再试"
+                local badMsg=(a.pattern or 1)~=(b.pattern or 1) and "筋纹不同无法配对，换一颗再试" or "尺寸或分量不合，换一颗再试"
+                msg=badMsg
                 pillBg,pillCol=0x3B1715,red
             end
         elseif tr then

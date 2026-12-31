@@ -4,11 +4,19 @@ local function fruit()
     return {type=2,ribs=2,defect=0,edge=40.2,belly=36.7,height=32.9,weight=14.7,pattern=3,tone=.42,value=45,cost=60}
 end
 local a,b=fruit(),fruit()
+-- 1) Different grain patterns must be rejected outright (authentic Wenwan rule).
 b.edge,b.height,b.weight,b.value,b.cost,b.pattern=38.6,34.6,12.6,107,161,1
+local pDiff,rDiff=D.pair(a,b,{[4]=true})
+assert(not pDiff and rDiff=="筋纹不同，无法配对")
+-- 2) Same grain but unbalanced weight (>1.5g / >12% of heavier) must also be rejected.
+b.pattern=3
+local pHeavy,rHeavy=D.pair(a,b,{})
+assert(not pHeavy and rHeavy=="分量相差太大，手感失衡")
+-- 3) Same grain & balanced weight within size tolerance forms a modest-premium 顺手对.
+b.weight=13.5
 local p=D.pair(a,b,{[4]=true})
--- Score-based matching replaced the flat premium and retired perk.
-assert(p.grade=="顺手对" and p.matchPct==45.7 and p.mult==1.35)
-assert(p.value==205 and p.value-b.cost-a.value==-1)
+assert(p and p.grade=="顺手对" and p.mult>=1.12 and p.mult<=1.35)
+assert(C.summary(a,b):find("高1.7、窄1.6",1,true))
 local left,right=fruit(),fruit()
 for _,w in ipairs({left,right}) do w.tree,w.skinGrade,w.bone,w.oil=1,2,2,2 end
 local perfect=D.pair(left,right,{})

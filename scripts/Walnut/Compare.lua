@@ -62,6 +62,9 @@ function C.summary(a,b)
     if a.type~=b.type then return "品种不同，先找同品种的单只" end
     if a.ribs~=b.ribs or (a.shortRib or false)~=(b.shortRib or false) then return "棱数不一致，不能配成一对" end
     if not D.validForPair(a) or not D.validForPair(b) then return "存在硬伤，不宜配对" end
+    if (a.pattern or 1)~=(b.pattern or 1) then
+        return "甲 "..(D.patterns[a.pattern or 1] or "异纹").." · 乙 "..(D.patterns[b.pattern or 1] or "异纹").."（筋纹不同，无法配对）"
+    end
     local parts={}
     for _,spec in ipairs({{"edge","宽","窄"},{"height","高","矮"},{"belly","厚","薄"}}) do
         local d=b[spec[1]]-a[spec[1]]
@@ -69,8 +72,8 @@ function C.summary(a,b)
     end
     table.sort(parts,function(l,r) return l[1]>r[1] end)
     local tone=abs(a.tone-b.tone)<.24 and "底色近" or "底色有差"
-    local grain=a.pattern==b.pattern and "同纹" or "异纹"
-    if #parts==0 then return "三围相同  ·  "..grain.."，"..tone end
-    return "乙比甲"..parts[1][2]..(parts[2] and "、"..parts[2][2] or "").." mm  ·  "..grain.."，"..tone
+    local grain=D.patterns[a.pattern or 1] or "同纹"
+    if #parts==0 then return "三围相同  ·  同为"..grain.."，"..tone end
+    return "乙比甲"..parts[1][2]..(parts[2] and "、"..parts[2][2] or "").." mm  ·  同为"..grain.."，"..tone
 end
 return C

@@ -309,7 +309,7 @@ function G.bestMatch(s,w,pool)
     for j=1,#(pool or s.bag) do
         local i=pool and pool[j] or j
         local a=s.bag[i]
-        if w and not a.b and not a.reserved and a.type==w.type and a.ribs==w.ribs and math.abs(a.edge-w.edge)<=1.81 then
+        if w and not a.b and not a.reserved and a.type==w.type and a.ribs==w.ribs and (a.pattern or 1)==(w.pattern or 1) and math.abs(a.edge-w.edge)<=1.81 then
             local p=D.pair(a,w,s.perks)
             if p then
                 count=count+1

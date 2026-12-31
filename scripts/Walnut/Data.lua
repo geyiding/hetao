@@ -647,11 +647,14 @@ function D.matchScore(a,b)
     if not D.validForPair(a) or not D.validForPair(b) then return 0,nil,"有硬伤或未熟透，不能配对" end
     local de,db,dh,dw=abs(a.edge-b.edge),abs(a.belly-b.belly),abs(a.height-b.height),abs(a.weight-b.weight)
     local dt=abs((a.tone or .5)-(b.tone or .5))
+    local maxW=max(a.weight or 0,b.weight or 0)
+    local maxDw=min(1.51,max(.85,maxW*.12+.01))
+    local samePattern=(a.pattern or 1)==(b.pattern or 1)
     local se=28*clamp(1-(de/1.85)^1.15,0,1)
     local sb=22*clamp(1-(db/2.25)^1.15,0,1)
     local sh=22*clamp(1-(dh/2.25)^1.15,0,1)
-    local sw=10*clamp(1-(dw/3.25)^1.10,0,1)
-    local sp=a.pattern==b.pattern and 10 or (abs((a.pattern or 1)-(b.pattern or 1))==1 and 4.5 or 1.5)
+    local sw=10*clamp(1-(dw/maxDw)^1.10,0,1)
+    local sp=samePattern and 10 or 0
     -- Pattern and colour compatibility also depend on surface and oil.
     if a.tree and b.tree then
         sp=sp*(1-.14*abs(a.skinGrade-b.skinGrade))
@@ -666,12 +669,18 @@ function D.matchScore(a,b)
         {key="belly",name="肚宽",diff=db,score=sb/22},
         {key="height",name="桩高",diff=dh,score=sh/22},
         {key="weight",name="克重",diff=dw,score=sw/10},
-        {key="pattern",name="形纹",same=a.pattern==b.pattern and #diffFaces==0,score=sp/10,differences=diffFaces},
+        {key="pattern",name="形纹",same=samePattern and #diffFaces==0,score=sp/10,differences=diffFaces},
         {key="tone",name="皮色",diff=dt,score=st/8},
     }
+    if not samePattern then
+        return pct,dims,"筋纹不同，无法配对"
+    end
     local diff=de+db+dh
-    if de>1.81 or db>2.21 or dh>2.21 or diff>4.21 or dw>3.21 then
-        return pct,dims,"尺寸或分量相差太大"
+    if de>1.81 or db>2.21 or dh>2.21 or diff>4.21 then
+        return pct,dims,"尺寸相差太大"
+    end
+    if dw>maxDw then
+        return pct,dims,"分量相差太大，手感失衡"
     end
     return pct,dims,nil
 end
@@ -697,10 +706,10 @@ function D.pair(a,b,perks)
         mult=2.65+(pct-90.0)*.145
     elseif pct>=82.0 then
         grade="上品佳配"
-        mult=1.85+(pct-82.0)*.10
+        mult=1.75+(pct-82.0)*.10
     else
         grade="顺手对"
-        mult=1.35+max(0,pct-68)*.035
+        mult=1.12+max(0,pct-60)*.014
     end
     if Shape.rareRibs(a) then mult=mult+.55 end
     mult=math.floor(mult*100+.5)/100
@@ -735,7 +744,10 @@ function D.shop(s)
             if a.ribs==2 and not a.shortRib or #p.ribs>=4 and (a.ribs<4 or #p.ribs==6) then
                 w.ribs,w.shortRib=a.ribs,a.shortRib
             end
-            if chance(s,.63) and Shape.allows(w.type,"grains",a.pattern) then w.pattern,w.tone=a.pattern,clamp(a.tone+range(s,-.15,.15),0,1) end
+            local sameGrain=chance(s,.90)
+            if (not s.taughtPair or sameGrain) and Shape.allows(w.type,"grains",a.pattern) then
+                w.pattern,w.tone=a.pattern,clamp(a.tone+range(s,-.15,.15),0,1)
+            end
             s.taughtPair=true
         elseif w.defect~=0 then
             w.defect=0

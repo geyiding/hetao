@@ -23,18 +23,18 @@
     "icon": "./game_material/ICON_custom_20261230.png",
     "screenshots": [
       "./game_material/SCREENSHOT_2026-12-30T14-06-36_01.png",
-      "./game_material/SCREENSHOT_2026-12-30T14-06-36_02.png",
-      "./game_material/SCREENSHOT_2026-12-30T14-06-36_03.png"
+      "./game_material/SCREENSHOT_2026-12-31T01-49-02_02.png",
+      "./game_material/SCREENSHOT_2026-12-31T01-49-43_03.png"
     ],
     "promotional_image": "./game_material/PROMO_custom_20261230.jpg",
     "source_screenshots": [
-      "_uploads/92ca8131c3ab1c2b4cf357c775b219d57815b2e14842f68da4cd97d5c93e7747.png"
+      "game_material/RAW_pairwin.png"
     ],
     "icon_url": "https://img-tc.tapimg.com/market/images/FkVgzq1xLeeTe0m9TasVbF_viFsl.png",
     "screenshot_urls": [
       "https://img-tc.tapimg.com/market/images/FlG72jTXIG9xhgW_PGa0eMvXXwHI.png",
-      "https://img-tc.tapimg.com/market/images/FmjTsr0_cKNrQ2ehlYFfsRamh77g.png",
-      "https://img-tc.tapimg.com/market/images/FihzRT1XoabOfY3IAM6HNRxfZdv5.png"
+      "https://img-tc.tapimg.com/market/images/Fq9tKTpCuJ4s9qupNJtX2RXkaKDL.png",
+      "https://img-tc.tapimg.com/market/images/Fjrw9BEUUm6q9gsDO0spA3pp-3FM.png"
     ],
     "promotional_image_url": "https://img-tc.tapimg.com/market/images/FlJjFHvXiQ8EsO_T_Igx2r4c2i-p.jpg",
     "cover_horizontal": "./game_material/COVER_HORIZONTAL_custom_20261230.png",
@@ -62,14 +62,14 @@
       "cover_vertical_url": "https://img-tc.tapimg.com/market/images/Fty0RyAfKfqkSWyVI-fWoNLXPhkP.png",
       "screenshot_urls": [
         "https://img-tc.tapimg.com/market/images/FlG72jTXIG9xhgW_PGa0eMvXXwHI.png",
-        "https://img-tc.tapimg.com/market/images/FmjTsr0_cKNrQ2ehlYFfsRamh77g.png",
-        "https://img-tc.tapimg.com/market/images/FihzRT1XoabOfY3IAM6HNRxfZdv5.png"
+        "https://img-tc.tapimg.com/market/images/Fq9tKTpCuJ4s9qupNJtX2RXkaKDL.png",
+        "https://img-tc.tapimg.com/market/images/Fjrw9BEUUm6q9gsDO0spA3pp-3FM.png"
       ]
     },
     "pending": {},
     "baseGameplayDemoVideoId": 6413195
   },
   "metadata": {
-    "updated_at": "2026-12-31T01:32:07.973Z"
+    "updated_at": "2026-12-31T01:50:24.899Z"
   }
 }
