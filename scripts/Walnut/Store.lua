@@ -346,6 +346,36 @@ function M:commit(scope,index)
     self.status=ok and "已保存到本机" or self.locked and "存档待核实，已保护，请重新进入" or "本机保存失败，可再试"
     return ok
 end
+-- Replace the entire local save with a pristine fresh save (keeping only audio/notes prefs).
+-- Cloud leaderboard scores remain authoritative on TapTap cloud and resync cleanly on next sync.
+function M:reset(seed)
+    if self.locked or self.uid~=account() then return false end
+    local oldPrefs=self.data and self.data.prefs or {}
+    local freshPrefs={sound=oldPrefs.sound~=false,music=oldPrefs.music~=false}
+    if oldPrefs.notes~=nil then freshPrefs.notes=oldPrefs.notes end
+    local fresh={
+        business=G.new(seed,true),
+        run=G.new((seed+64123)%2147483647),
+        started=false,
+        prefs=freshPrefs,
+        best=0,
+        bestProfit=nil,
+        games=0,
+        history={},
+        daily={},
+        tickets={},
+        pending=nil,
+    }
+    local prev=self.data
+    self.data=fresh
+    if not self:commit() then
+        self.data=prev
+        return false
+    end
+    self.cache={}
+    self.degraded={}
+    return true
+end
 function M:finish(day)
     local d=self.data
     local run=d.run

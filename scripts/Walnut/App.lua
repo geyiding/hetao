@@ -1063,27 +1063,38 @@ function App:act(k,i)
         end
         self:cancelPointer()
         Ads.dispose()
-        local d=st.data
-        local freshSeed=seed()
-        d.business=G.new(freshSeed,true)
-        d.run=G.new((freshSeed+64123)%2147483647)
-        d.started=false
+        if not st:reset(seed()) then
+            self:message(st.status)
+            return
+        end
+        -- Wipe every transient UI/session field so memory matches a brand-new install cleanly.
+        self.bench=nil
+        self.guide=nil
+        self.booth=nil
+        self.onlyMatched=nil
+        self.soldReveal=nil
         self.filter=nil
         self.catalogPage=1
         self.catalogSel=1
         self.catalogFruit=nil
         self.streetPageNumber=1
         self.openOrigin="market"
-        self.s=d.business
+        self.cardTarget=nil
+        self.cardPage=1
+        self.greenIndex=nil
+        self.tagHelpItem=nil
+        self.boardPage=1
+        self.boardTab=nil
+        self.lastOfferKey=nil
+        self.s=st.data.business
+        self.rank.epoch=self.rank.epoch+1
+        self.rank=Rank.new(st)
         self:syncCashAnchor()
         self:go("market")
         self.fx=nil
         self.lock=.32
-        if st:commit() then
-            self:message("已重置游戏，重新以 ¥2,000 开局")
-        else
-            self:message(st.status)
-        end
+        self.rank:sync(false)
+        self:message("已清空本机存档，重新以 ¥2,000 开局")
         cue="slide"
     elseif k=="tagHelp" and i then
         self.tagHelpItem=i
