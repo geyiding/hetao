@@ -88,8 +88,11 @@ local function hydrate(self,d,cache)
             end
             assert(ref.sum==self.sums[name] or self.sums[name]==nil)
             self.sums[name]=ref.sum
-            local items=self.decoded[name] or cjson.decode(buf)
-            self.decoded[name]=items
+            local items=self.decoded[name]
+            if not items then
+                items=cjson.decode(buf)
+                self.decoded[name]=items
+            end
             assert(#items==ref.count and #items>0 and #items<=PAGE)
             for _,w in ipairs(items) do list[#list+1]=w end
         end
@@ -101,10 +104,10 @@ local function hydrate(self,d,cache)
 end
 local function unpackSave(self,raw,cache)
     local x=cjson.decode(raw)
-    assert((x.v==2 or x.v==3 or x.v==4) and x.uid==self.uid and x.rev>0 and x.rev%1==0)
+    assert((x.v==2 or x.v==3 or x.v==4 or x.v==5) and x.uid==self.uid and x.rev>0 and x.rev%1==0)
     assert(check(x.payload..x.uid..tostring(math.floor(x.rev)))==x.check)
     local d=cjson.decode(x.payload)
-    local pages=x.v==4 and hydrate(self,d,cache) or nil
+    local pages=x.v>=4 and hydrate(self,d,cache) or nil
     migrateLegacyPerk(d)
     assert(G.valid(d.run) and type(d.best)=="number" and d.best>=0 and d.best<=2147483647 and d.best==math.floor(d.best))
     assert(type(d.prefs)=="table" and type(d.games)=="number" and type(d.history)=="table")
@@ -162,6 +165,72 @@ local function checkBaseline(self)
         end
     end
 end
+-- v4 readers concatenate by count, but v4 writers assume fixed offsets
+-- for care and rubbing. Keep the old format for regular layouts; any short
+-- interior page needs a v5 fence so an older writer will protect the save.
+local function version(pages)
+    for _,key in ipairs(lists) do
+        local refs=pages[key]
+        for i=1,#refs-1 do if refs[i].count~=PAGE then return 5 end end
+    end
+    return 4
+end
+-- Retain the original boundaries of unaffected pages on
+-- removal instead of shifting every later item. Object identity is local
+-- to this session; never use the (non-unique) fruit seed as an identifier.
+local function partition(list,old,refs)
+    local lengths={}
+    local cursor=1
+    if old and #list>0 then
+        local positions
+        if #list<#old then
+            positions={}
+            for j,w in ipairs(list) do positions[w]=j end
+        end
+        local last=0
+        for i,ref in ipairs(refs) do
+            if cursor>#list then break end
+            last=last+ref.count
+            local limit=math.min(cursor+PAGE-1,#list)
+            local stop=math.min(limit,last)
+            if positions then
+                stop=nil
+                for j=last,last-ref.count+1,-1 do
+                    local pos=positions[old[j]]
+                    if pos and pos>=cursor and pos<=limit then stop=pos break end
+                end
+                -- Borrow from the next page if this one became empty.
+                -- Never emit an empty v4 page or skip a live entry.
+                if not stop then stop=math.min(limit,cursor+math.floor(((refs[i+1] or ref).count)/2)-1) end
+                stop=math.max(cursor,stop)
+            end
+            -- The tail is the only place new entries are appended.
+            if i==#refs then stop=limit end
+            lengths[i]=stop-cursor+1
+            cursor=stop+1
+        end
+    end
+    while cursor<=#list do
+        lengths[#lengths+1]=math.min(PAGE,#list-cursor+1)
+        cursor=cursor+PAGE
+    end
+    return lengths
+end
+local function snapshot(b)
+    local copy={}
+    for _,key in ipairs(lists) do
+        local a={}
+        for i,w in ipairs(b[key]) do a[i]=w end
+        copy[key]=a
+    end
+    return copy
+end
+local function sameRange(list,first,old,start,count)
+    for j=0,count-1 do
+        if list[first+j]~=old[start+j] then return false end
+    end
+    return true
+end
 local function prepare(self,scope,index)
     local data=shallow(self.data)
     local b=shallow(data.business)
@@ -170,27 +239,38 @@ local function prepare(self,scope,index)
     data.inventory=pages
     local previous=self.roots[self.active]
     previous=previous and previous.pages
+    local changed=not previous
     for _,key in ipairs(lists) do
         local list=b[key]
         local refs={}
         pages[key],pages[key.."Count"]=refs,#list
         b[key]=nil
-        for i=1,math.ceil(#list/PAGE) do
-            local prior=previous and previous[key][i]
+        local old=self.members and self.members[key]
+        if not old or #old~=#list then changed=true end
+        local prev=previous and previous[key]
+        local first,start=1,1
+        for i,count in ipairs(partition(list,old,prev)) do
+            local prior=prev and prev[i]
             local name=prior and partName(self,key,i,prior.slot)
-            local first=(i-1)*PAGE+1
-            local last=math.min(#list,i*PAGE)
-            -- Only dedicated progress callers may reuse an unchanged page
-            -- without encoding it. Transactions always inspect the live data.
-            local reuse=prior and previous[key.."Count"]==#list and
-                (scope=="rub" or scope=="care" and index and (key=="sealed" or index<first or index>last))
+            local last=first+count-1
+            local touched=scope=="care" and key=="bag" and index>=first and index<=last
+            local same=prior and prior.count==count and sameRange(list,first,old,start,count)
+            if not same then changed=true end
+            local reuse=scope and not touched and same
             local bytes
             if not reuse then
                 local chunk={}
-                for j=first,last do chunk[#chunk+1]=list[j] end
+                for j=first,last do
+                    if scope then assert(G.validStored(list[j],key=="sealed")) end
+                    chunk[#chunk+1]=list[j]
+                end
                 bytes=cjson.encode(chunk)
-                reuse=prior and self.cache[name]==bytes
+                -- After JSON decoding, field iteration order can change. Compare
+                -- to that session's encoding, not to the original disk layout.
+                reuse=prior and (self.normalized[name] or self.cache[name])==bytes
             end
+            first=last+1
+            start=start+(prior and prior.count or 0)
             if reuse and self.degraded[name] then
                 bytes=self.cache[name]
                 reuse=false
@@ -220,14 +300,16 @@ local function prepare(self,scope,index)
                 put(name..".bak",bytes)
                 self.degraded[name]=nil
                 self.cache[name]=bytes
-                refs[i]={slot=slot,count=last-first+1,sum=check(bytes..name)}
+                self.normalized[name]=nil
+                refs[i]={slot=slot,count=count,sum=check(bytes..name)}
             end
         end
+        assert(first==#list+1,"incomplete inventory")
     end
-    return data,pages
+    return data,pages,changed
 end
-function M.valid(d)
-    if not (d.run and not d.run.business and G.valid(d.run) and d.business and d.business.business==true and G.valid(d.business)) then return false end
+local function valid(d,scoped)
+    if not (d.run and not d.run.business and G.valid(d.run) and d.business and d.business.business==true and G.valid(d.business,scoped)) then return false end
     if type(d.tickets)~="table" or type(d.daily)~="table" then return false end
     if d.bestProfit~=nil and (type(d.bestProfit)~="number" or d.bestProfit%1~=0 or math.abs(d.bestProfit)>2147483647) then return false end
     if d.daily.day~=nil then
@@ -245,6 +327,7 @@ function M.valid(d)
     end
     return true
 end
+function M.valid(d) return valid(d,false) end
 function M.upgrade(d,seed)
     -- Older runs, including a half-opened fruit, remain resumable in the arena.
     if not d.business then
@@ -292,8 +375,19 @@ function M.cardCount(d)
     return n,first
 end
 function M.open(seed)
-    local self=setmetatable({uid=account(),rev=0,seed=seed,headers={},roots={},cache={},sums={},degraded={},decoded={}},{__index=M})
+    local self=setmetatable({uid=account(),rev=0,seed=seed,headers={},roots={},cache={},normalized={},sums={},degraded={},decoded={}},{__index=M})
     local d,bad,unknown=latest(self)
+    if d and d.pages then
+        self.members=snapshot(d.data.business)
+        for _,key in ipairs(lists) do
+            for i,ref in ipairs(d.pages[key]) do
+                local name=partName(self,key,i,ref.slot)
+                local ok,packed=pcall(cjson.encode,self.decoded[name])
+                if not ok then unknown=true
+                elseif packed~=self.cache[name] then self.normalized[name]=packed end
+            end
+        end
+    end
     self.decoded,self.sums=nil,nil
     if d then self.data,self.rev,self.sum=d.data,d.rev,d.sum end
     self.recovered=(bad or next(self.degraded)~=nil) and d~=nil
@@ -309,17 +403,22 @@ function M:commit(scope,index)
     local target=targetSlot(self)
     local writing=false
     local ok=pcall(function()
-        assert(target and M.valid(self.data))
+        local known=scope=="arena" or scope=="rub" or scope=="inventory" or
+            (scope=="care" and type(index)=="number" and index%1==0 and index>=1 and index<=#self.data.business.bag)
+        if self.dirty or not known or not self.members then scope=nil end
+        assert(target and valid(self.data,scope~=nil))
         checkBaseline(self)
-        local snap,pages=prepare(self,not self.dirty and scope or nil,index)
+        local snap,pages,changed=prepare(self,scope,index)
+        local members=changed and snapshot(self.data.business) or self.members
         local rev=self.rev+1
         local raw=cjson.encode(snap)
-        local packet={v=4,uid=self.uid,rev=rev,payload=raw,check=check(raw..self.uid..tostring(rev))}
+        local packet={v=version(pages),uid=self.uid,rev=rev,payload=raw,check=check(raw..self.uid..tostring(rev))}
         local bytes=cjson.encode(packet)
         checkBaseline(self)
         assert(self.uid==account())
         writing=true
         put(path(self,target),bytes)
+        self.members=members
         self.headers[target]=bytes
         self.roots[target]={rev=rev,pages=pages}
         self.active,self.rev,self.sum=target,rev,packet.check
@@ -376,7 +475,7 @@ function M:reset(seed)
         self.data=prev
         return false
     end
-    self.cache={}
+    self.cache,self.normalized={},{}
     self.degraded={}
     return true
 end
@@ -402,7 +501,7 @@ function M:finish(day)
     pending.history={{score=score,capital=capital,profit=profit,pairs=run.pairs,count=run.opened,day=day}}
     for i=1,math.min(9,#d.history) do pending.history[i+1]=d.history[i] end
     self.data=pending
-    local saved=self:commit()
+    local saved=self:commit("arena")
     self.data=d
     if not saved then return false end
     for k,v in pairs(finished) do run[k]=v end

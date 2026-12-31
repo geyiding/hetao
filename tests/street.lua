@@ -40,15 +40,14 @@ for i=1,3 do assert(G.order(rich,1,8)) end
 assert(#G.stand(rich,8)==0 and not G.order(rich,1,8) and G.valid(rich))
 local arena=G.new(21023)
 assert(not G.openStreet(arena) and not G.refreshStreet(arena) and #G.stand(arena,2)==0)
-local old=sdk
+local telemetry=require("Walnut/Telemetry")
+local old=telemetry.showRewardVideoAd
 local lastCb=nil
 local nextAccept=true
-sdk={
-    ShowRewardVideoAd=function(_,cb)
-        lastCb=cb
-        return nextAccept
-    end,
-}
+telemetry.showRewardVideoAd=function(_,cb)
+    lastCb=cb
+    return nextAccept
+end
 local before=s.street
 local times=0
 local opts={tag="finished_street_refresh",onReward=function()
@@ -70,5 +69,5 @@ cb({success=true})
 cb({success=true})
 assert(times==1 and before~=s.street and #G.stand(s,20)==3 and G.valid(s))
 assert(s.seed==seed and not G.order(s,3,20,w))
-sdk=old
+telemetry.showRewardVideoAd=old
 print("PASS: 32 stalls, single sales, sold out, save replay, separate RNG, mock ad failure, cancellation and one reward",found,discount,high)

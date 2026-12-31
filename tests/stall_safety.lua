@@ -81,6 +81,109 @@ assert(not migrant.locked and migrant.rev==2 and #migrant.data.business.bag==130
 assert(migrant:commit() and disk[last]==old and #S.open(1).data.business.bag==130)
 print("PASS: read faults, unchanged-page reuse, failed page, independent mirror, v3 migration")
 
+-- Optional predecessor source is from the previously released revision.
+-- The same roundtrip also runs with the regular v4 writer in normal CI.
+do
+    disk={}
+    local path=os.getenv("WALNUT_PREVIOUS_STORE")
+    local previous=path and assert(loadfile(path))() or S
+    local start=previous.open(2002)
+    local b=start.data.business
+    for j=1,145 do b.bag[j]=D.fruit(b,1+j%12,1,true) end
+    for j=1,55 do b.sealed[j]=D.fruit(b,1+j%12,1) end
+    -- Matching copies with the same seed must remain distinct items.
+    b.bag[50],b.bag[100]=copy(b.bag[2]),copy(b.bag[2])
+    assert(start:commit() and start:commit() and start:commit())
+    local head="walnut_run_v2_guest_"..start.active..".json"
+    local bytes=disk[head]
+    assert(cjson.decode(bytes).v==4)
+    local live=S.open(444)
+    assert(not live.locked and live.rev==start.rev)
+    b=live.data.business
+    local function verify()
+        local loaded=S.open(233)
+        assert(not loaded.locked and loaded.rev==live.rev)
+        local saved=loaded.data.business
+        assert(saved.cash==b.cash and saved.paid==b.paid and saved.sold==b.sold)
+        local function equal(x,y)
+            if type(x)~="table" then assert(x==y) return end
+            for k,v in pairs(x) do equal(v,y[k]) end
+            for k in pairs(y) do assert(x[k]~=nil) end
+        end
+        equal(b.bag,saved.bag)
+        equal(b.sealed,saved.sealed)
+    end
+    verify()
+    local oldValid=G.validStored
+    local checked=0
+    G.validStored=function(...) checked=checked+1 return oldValid(...) end
+    before=writes
+    assert(G.buy(live.data.run,1) and live:commit("arena"))
+    assert(live:commit("rub") and checked==0 and writes==before+2)
+    G.validStored=oldValid
+    verify()
+    local oldRev=live.rev
+    local oldCash=b.cash
+    assert(G.sell(b,1))
+    truncate=".bak"
+    assert(not live:commit("inventory"))
+    local safe=S.open(2)
+    assert(safe.rev==oldRev and #safe.data.business.bag==145 and safe.data.business.cash==oldCash)
+    assert(disk[head]==bytes)
+    truncate=nil
+    before=writes
+    assert(live:commit("arena") and writes==before+3) -- dirty retry cannot bypass the change
+    verify()
+    assert(cjson.decode(disk["walnut_run_v2_guest_"..live.active..".json"]).v==5)
+    if path then
+        local legacyReader=previous.open(222)
+        assert(legacyReader.locked and not legacyReader:commit())
+    end
+    local pages=live.roots[live.active].pages.bag
+    assert(pages[1].count==47 and pages[2].count==48)
+    b.bag[48].ridge=270
+    before=writes
+    assert(live:commit("care",48) and writes==before+3)
+    verify()
+    assert(G.unseal(b,1) and live:commit("inventory"))
+    verify()
+    assert(G.stash(b) and live:commit("inventory"))
+    assert(G.combine(b,1,49,false) and live:commit("inventory"))
+    verify()
+    assert(G.recombine(b,#b.bag,1,97) and live:commit("inventory"))
+    verify()
+    assert(G.split(b,#b.bag) and live:commit("inventory"))
+    verify()
+    for j=1,55 do
+        assert(G.sell(b,1) and live:commit("inventory"))
+        if j%10==0 then verify() end
+    end
+    verify()
+    -- A damaged changed entry cannot be published. A full retry recovers it.
+    local w=b.bag[1]
+    local ridge=w.ridge
+    w.ridge=-1
+    assert(not live:commit("care",1))
+    w.ridge=ridge
+    assert(live:commit("rub"))
+    verify()
+    assert(G.openAllSealed(b) and live:commit("inventory"))
+    verify()
+    -- Equal lengths alone cannot establish a clean page. Also check a
+    -- manual commit of a nested in-place change and a same-size reorder.
+    b.bag[1],b.bag[#b.bag]=b.bag[#b.bag],b.bag[1]
+    assert(live:commit("inventory"))
+    verify()
+    b.bag[2].careToday=7
+    assert(live:commit())
+    verify()
+    local other=S.open(1)
+    assert(live:commit("arena"))
+    assert(not other:commit("rub") and other.locked)
+    verify()
+    print("PASS: v4 import, protected short pages, care boundary, split, rematch, front sales, all sealed",path and "previous reader fenced" or "")
+end
+
 -- Earned protection is tied to one affordable lot, including a direct stash.
 s=G.new(1102788,true)
 s.opened=5 s.lossStreak=5

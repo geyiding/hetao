@@ -421,7 +421,7 @@ function App:fresh()
     Telemetry.milestone("global","首次开启竞技场")
     Telemetry.startArenaRun(d.run.startCash or G.START)
     self:switchMode(d.run)
-    if not self.store:commit() then self:message(self.store.status) end
+    if not self.store:commit("arena") then self:message(self.store.status) end
 end
 function App:watchAd(tag,grantFn,successMsg)
     if Ads.busy() then
@@ -435,7 +435,7 @@ function App:watchAd(tag,grantFn,successMsg)
         onReward=function()
             if self.s~=targetState or st.uid~=Store.account() or st.locked then return end
             if grantFn(targetState) then
-                if not st:commit() then self:message(st.status)
+                if not st:commit(targetState.business and "inventory" or "arena") then self:message(st.status)
                 else self:message(successMsg) end
                 Audio.play("big")
                 self:pose()
@@ -1224,8 +1224,15 @@ function App:act(k,i)
         self:pushModal("notes")
         changed=Notes.MarkRead(st.data.prefs)
     end
-    local unchangedBag=k=="shuffle" or k=="cut" or k=="strip"
-    if changed and not st:commit(unchangedBag and "rub" or nil) then self:message(st.status) end
+    -- Arena actions only change the inline run. These business actions
+    -- append, remove or replace whole items, never edit surviving items.
+    local scope
+    if not s.business then scope="arena"
+    elseif k=="shuffle" or k=="cut" or k=="strip" or k=="buy" or k=="takeBid" or k=="sellResult" then scope="rub"
+    elseif k=="sellBag" or k=="catalogSell" or k=="combine" or k=="splitPair" or k=="confirmRecombine"
+        or k=="order" or k=="keep" or k=="buySealed" or k=="stash" or k=="openStored"
+        or k=="openStoredDirect" or k=="confirmOpenAll" then scope="inventory" end
+    if changed and not st:commit(scope) then self:message(st.status) end
     self:checkCashChange()
     self:syncPage()
     if cue then Audio.play(cue) end

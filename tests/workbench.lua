@@ -77,7 +77,7 @@ for i=1,100000 do
     if D.bounty(w)>0 then target=w break end
 end
 assert(target)
-s.cash=math.max(1000,target.cost) s.sold=s.cash-1000
+s.cash=math.max(G.baseCapital(s),target.cost) s.sold=s.cash-G.baseCapital(s)
 s.stock[1]=target
 local cost,cash,pay=target.cost,s.cash,D.payout(target)
 assert(G.buy(s,1) and G.strip(s) and G.finishClean(s))

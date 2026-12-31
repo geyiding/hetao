@@ -1,8 +1,10 @@
 -- GameGrowth (GameAlgo) telemetry & rewarded-ad wrapper using TapTap Maker built-in urhox-libs/GameAlgo (2.7.0-lua).
 local okSdk, GameAlgo = pcall(require, "urhox-libs.GameAlgo")
-if not okSdk then
-    GameAlgo = nil
-    print("[GameGrowth] urhox-libs.GameAlgo unavailable:", tostring(GameAlgo))
+if not okSdk or not GameAlgo then
+    -- A missing optional SDK must not interrupt a payment or card settlement
+    -- while resolving a method before safeCall can guard it.
+    GameAlgo = {}
+    print("[GameGrowth] urhox-libs.GameAlgo unavailable")
 end
 
 local T = {}

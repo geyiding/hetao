@@ -573,7 +573,12 @@ local function fruit(w)
         w.edge>0 and w.height>0 and w.belly>0 and w.weight>0 and w.form>0 and w.defect>=0 and w.defect<=4 and
         (w.ripe==nil or (w.ripe>=0 and w.ripe<=2)) and (w.guarantee==nil or (w.guarantee>=0 and w.guarantee<=3))
 end
-function G.valid(s)
+function G.validStored(w,sealed)
+    return (not sealed or (not w.b and not w.rub)) and fruit(w)
+end
+-- Only the store can supply a verified inventory baseline. In that case it
+-- validates changed chunks separately, before publishing the new index.
+function G.valid(s,checkPagesSeparately)
     if type(s)~="table" or not amount(s.cash) or not amount(s.opened)
         or (s.startCash~=nil and (not amount(s.startCash) or s.startCash<1000 or s.startCash>100000))
         or (s.extraLimit~=nil and not amount(s.extraLimit))
@@ -586,7 +591,9 @@ function G.valid(s)
     for _,name in ipairs({"bag","shop","stock","offers"}) do if type(s[name])~="table" then return false end end
     if s.sealed~=nil then
         if type(s.sealed)~="table" or not s.business and #s.sealed>0 then return false end
-        for _,v in ipairs(s.sealed) do if v.b or v.rub or not fruit(v) then return false end end
+        if not checkPagesSeparately then
+            for _,v in ipairs(s.sealed) do if not G.validStored(v,true) then return false end end
+        end
     end
     if s.street then
         local b=s.street
@@ -598,7 +605,10 @@ function G.valid(s)
         end
     end
     if #s.shop>3 or not s.business and #s.bag>52 then return false end
-    for _,list in ipairs({s.bag,s.shop,s.stock}) do for _,w in ipairs(list) do if not fruit(w) then return false end end end
+    if not checkPagesSeparately then
+        for _,w in ipairs(s.bag) do if not fruit(w) then return false end end
+    end
+    for _,list in ipairs({s.shop,s.stock}) do for _,w in ipairs(list) do if not fruit(w) then return false end end end
     if s.latest and (s.latest.b or not fruit(s.latest)) then return false end
     if s.star and not fruit(s.star) or s.bestWindow and not fruit(s.bestWindow) then return false end
     if s.business and s.stage=="end" then return false end
