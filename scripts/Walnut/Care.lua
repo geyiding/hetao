@@ -1,7 +1,7 @@
--- Cosmetic + real-time aging patina system with variety-specific color, translucency & value appreciation.
+-- Daily-paced patina & real-world aging system with variety-specific color, translucency & value appreciation.
 local Data=require("Walnut/Data")
 local C={AIR=180,BASE=100,MAX=1000}
-local min,max,floor=math.min,math.max,math.floor
+local min,max,floor,ceil=math.min,math.max,math.floor,math.ceil
 C.stages={"新剥","白茬","走色","挂瓷","包浆"}
 
 -- 4 authentic Wenwan patina finishes using real collector terminology.
@@ -32,8 +32,28 @@ C.styles={
     },
 }
 
+local function localDayNum(ts)
+    local d=os.date("*t",floor(ts))
+    local noon=os.time({year=d.year,month=d.month,day=d.day,hour=12,min=0,sec=0})
+    return floor(noon/86400)
+end
+
+function C.dayKey(now)
+    local d=os.date("*t",floor(now or os.time()))
+    return d.year*10000+d.month*100+d.day
+end
+
 function C.variety(w)
     return Data.varieties[(w and w.type) or 1] or Data.varieties[1]
+end
+
+function C.totalDays(w)
+    local v=C.variety(w)
+    return max(1,(v and v.patinaDays) or 6)
+end
+
+function C.dayQuota(w)
+    return ceil(C.MAX/C.totalDays(w))
 end
 
 function C.style(w)
@@ -83,10 +103,14 @@ end
 function C.valid(w)
     return valid(w.airUntil,9999999999) and valid(w.careStamp,9999999999)
         and valid(w.ridge,C.MAX) and valid(w.furrow,C.MAX)
+        and valid(w.careDay,99999999) and valid(w.careToday,C.MAX)
         and (w.patinaStyle==nil or (type(w.patinaStyle)=="number" and w.patinaStyle>=1 and w.patinaStyle<=#C.styles and w.patinaStyle%1==0))
 end
 
--- Compute real-time effective ridge/furrow including passive real-world-day warehouse aging!
+-- Real-time effective ridge/furrow:
+-- Never adds passive points on the SAME calendar day (so completing today's quota stays capped until tomorrow).
+-- For full skipped calendar days left sitting in the warehouse, applies gentle passive oxidation (50% of daily quota/day)
+-- without consuming today's interactive rubbing quota.
 function C.effective(w,now)
     if not w then return 0,0,0 end
     local t=now or os.time()
@@ -94,16 +118,61 @@ function C.effective(w,now)
     if C.wet(w,t)>0 then return r,b,0 end
     local stamp=w.careStamp or w.airUntil
     if not stamp or stamp>=t then return r,b,0 end
-    local days=max(0,(t-stamp)/86400)
-    local v=C.variety(w)
-    local daysFull=(v and v.patinaDays) or 6
-    local autoPts=floor(min(C.MAX,days/daysFull*C.MAX)+.5)
-    return min(C.MAX,r+autoPts), min(C.MAX,b+autoPts), days
+    local calDiff=max(0,localDayNum(t)-localDayNum(stamp))
+    local idleDays=max(0,calDiff-1)
+    if idleDays<=0 then return r,b,calDiff end
+    local idlePerDay=floor(C.dayQuota(w)*.5+.5)
+    local autoPts=min(C.MAX,idleDays*idlePerDay)
+    return min(C.MAX,r+autoPts), min(C.MAX,b+autoPts), calDiff
 end
 
 function C.daysAged(w,now)
     local _,_,days=C.effective(w.a or w,now)
     return days
+end
+
+function C.todayUsed(w,now)
+    if not w then return 0 end
+    local f=w.a or w
+    if f.careDay~=C.dayKey(now) then return 0 end
+    return f.careToday or 0
+end
+
+function C.todayRemaining(w,now)
+    if not w or w.b then return 0 end
+    local t=now or os.time()
+    if C.wet(w,t)>0 then return 0 end
+    local er,eb=C.effective(w,t)
+    local need=C.MAX-min(er,eb)
+    if need<=0 then return 0 end
+    local quotaLeft=max(0,C.dayQuota(w)-C.todayUsed(w,t))
+    return min(quotaLeft,need)
+end
+
+function C.todayPct(w,now)
+    if not w or w.b then return 0 end
+    local t=now or os.time()
+    if C.wet(w,t)>0 then return 0 end
+    local er,eb=C.effective(w,t)
+    if min(er,eb)>=C.MAX then return 100 end
+    local used=C.todayUsed(w,t)
+    local rem=C.todayRemaining(w,t)
+    if rem<=0 then return 100 end
+    local cap=max(1,used+rem)
+    return floor(min(1,used/cap)*100+.5)
+end
+
+function C.doneToday(w,now)
+    if not w or w.b then return false end
+    local t=now or os.time()
+    return C.wet(w,t)<=0 and C.todayRemaining(w,t)<=0
+end
+
+function C.daysDone(w,now)
+    local f=w.a or w
+    local total=C.totalDays(f)
+    local prog=C.progress(f,now)/100
+    return min(total,floor(prog*total+.05)),total
 end
 
 function C.progress(w,now)
@@ -184,33 +253,39 @@ end
 function C.limit(w,tool) return C.MAX end
 function C.nextTool(w) return "hand" end
 
--- Smooth single-gesture patina progression (works alongside passive real-world-day aging).
+-- Daily-capped smooth patina progression:
+-- Players can finish today's quota smoothly in a few rubs, immediately seeing color shift & value rise;
+-- once today's quota hits 100%, remaining progress unlocks on the next real-world calendar day.
 function C.stroke(w,tool,points,now)
     if w.reserved or w.b or C.wet(w,now)>0 or points<1 then return false end
     local t=now or os.time()
     local er,eb=C.effective(w,t)
     if er>=C.MAX and eb>=C.MAX then return false end
-    -- Bake any passive aging elapsed so far into ridge/furrow and reset stamp cleanly.
+    -- Bake any passive aging elapsed from skipped days cleanly before applying today's strokes.
     w.ridge,w.furrow=er,eb
     w.careStamp=t
+    local dk=C.dayKey(t)
+    if w.careDay~=dk then
+        w.careDay=dk
+        w.careToday=0
+    end
+    local rem=C.todayRemaining(w,t)
+    if rem<=0 then return false end
     local r,b=w.ridge,w.furrow
-    local step=max(1,floor(points))
+    local step=min(max(1,floor(points)),rem)
     local nr,nb
     if tool=="brush" then
         nb=min(C.MAX,b+step)
-        nr=min(C.MAX,r+floor(step*.65+.5))
-    elseif tool=="hand" then
-        nr=min(C.MAX,r+step)
-        local catchup=r>b and max(step,floor((r-b)*.22)+step) or step
-        nb=min(C.MAX,b+floor(catchup*.92+.5))
+        nr=min(C.MAX,r+floor(step*.85+.5))
     else
         nr=min(C.MAX,r+step)
-        nb=min(C.MAX,b+(r>=120 and step or floor(step*.85+.5)))
+        nb=min(C.MAX,b+step)
     end
     if nr<=r and nb<=b then return false end
     w.airUntil=nil
     w.ridge=nr
     w.furrow=nb
+    w.careToday=min(C.MAX,(w.careToday or 0)+step)
     return true
 end
 

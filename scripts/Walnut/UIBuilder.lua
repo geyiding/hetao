@@ -257,19 +257,18 @@ local function compareView(app,a,b,base,list,pair,pct,isExisting,pairSwap)
         button("angle"..i,12+(i-1)*74,104,70,37,label,
             i==5 and "gold" or i==face and not app.spin and "jade" or "ink","face",i,15)
     end
-    if #list>1 and not pairSwap then
+    local nav=app:bagNavInfo()
+    if nav.canStep then
         P.arrow("prev",23,166,"prev")
         P.arrow("next",367,166,"next")
     end
     drawMatchHalo(app,a,b,pair,pct,isExisting,pairSwap,base)
-    local one=app.page=="bag" and not list[app.index].b and not pairSwap
     local leftLabel=pairSwap and (pairSwap.keepSide==1 and "留甲 " or "留乙 ") or "甲 "
     local rightLabel=pairSwap and "新伴 " or "乙 "
     if (a.repair or 1)>1 then leftLabel=leftLabel..require("Walnut/Shape").options(a.type,18)[a.repair].name.." " end
     if (b.repair or 1)>1 then rightLabel=rightLabel..require("Walnut/Shape").options(b.type,18)[b.repair].name.." " end
     text(ax,base+8,leftLabel..D.varieties[a.type].short.." · ¥"..money(a.value),14,jade,nil,"bold",174,255,true)
-    text(bx,base+8,rightLabel..D.varieties[b.type].short.." · ¥"..money(b.value)..(one and " ›" or ""),14,gold,nil,"bold",174,255,true)
-    if one then P.hit("justOne",202,base-5,174,29) end
+    text(bx,base+8,rightLabel..D.varieties[b.type].short.." · ¥"..money(b.value),14,gold,nil,"bold",174,255,true)
 end
 local function tagLine(str,y,col)
     text(195,y,str,15,col or soft,nil,"sans",350,255,true)
@@ -761,7 +760,8 @@ local function goods(app,base,r,cy,topY,act)
         end
         text(195,lineY,infoLine,13.5,detail and gold or red,nil,"bold",370,255,true)
     else
-        if #list>1 then
+        local nav=app:bagNavInfo()
+        if nav.canStep then
             P.arrow("prev",27,cy-62,"prev")
             P.arrow("next",363,cy-62,"next")
         end
@@ -795,14 +795,9 @@ local function goods(app,base,r,cy,topY,act)
     elseif match then
         local cands=G.candidates(s,w,app.index,shop)
         local canSwap=#cands>1
-        if not canSwap then
-            for i,v in ipairs(s.bag) do
-                if not v.b and i~=matchedIndex and (shop and not v.retail or not shop and i~=app.index) then canSwap=true break end
-            end
-        end
         if canSwap then mainAction("other",16,124,act,"换一颗试碰","dark")
-        elseif #list>1 then mainAction("next",16,124,act,shop and "换件成品" or "换一颗乙","dark")
-        else mainAction(shop and "bag" or "shop",16,124,act,shop and (s.business and "看仓库" or "本局藏品") or "逛成品摊","dark") end
+        elseif shop and #list>1 then mainAction("next",16,124,act,"换件成品","dark")
+        else mainAction(shop and "bag" or (s.business and "catalog" or "shop"),16,124,act,shop and (s.business and "看仓库" or "本局藏品") or (s.business and "回仓库" or "逛成品摊"),"dark") end
         if pair then
             mainAction(shop and "order" or "combine",151,223,act,
                 shop and (w.cost>s.cash and "还差 "..money(w.cost-s.cash) or "买单只 "..money(w.cost))
@@ -890,11 +885,12 @@ function U.draw(vg,app)
             if not s.business and app.page=="market" then
                 Arena.draw(app,base,act)
             else
+            local nav=(app.page~="market") and app:bagNavInfo() or nil
             if app.spec.pair then
-                text(195,149,(app.trial and app.trial.pairSwap) and "换伴试配 · 实时调优" or (app.index.." / "..#list),13,gold,nil,"bold",160,255,true)
+                text(195,149,(nav and nav.label) or (app.index.." / "..#list),13,gold,nil,"bold",210,255,true)
             else text(195,y0,app.page=="bag" and "藏品鉴赏" or label,32,white,nil,"brush",232,255,true) end
-            if not app.spec.pair and app.page~="market" and #list>1 then
-                text(195,y0+26,app.index.."  /  "..#list,14,gold,nil,"bold",95,255,true)
+            if not app.spec.pair and app.page~="market" and nav and nav.label then
+                text(195,y0+26,nav.label,14,gold,nil,"bold",135,255,true)
             end
             if app.page=="market" then tabMarket(app,base,r,cy,y,act)
             else goods(app,base,r,cy,y,act) end

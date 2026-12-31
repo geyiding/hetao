@@ -1,4 +1,4 @@
--- Private to the business warehouse. Simplified, smooth progressive patina workbench.
+-- Private to the business warehouse. Daily-capped smooth progressive patina workbench.
 local C=require("Walnut/Care")
 local Audio=require("Walnut/Audio")
 local Stage=require("Walnut/StageWidget")
@@ -12,7 +12,7 @@ local function selectSide(app,side,returnTo)
     local spin=prev and prev.spin or Quaternion(0,0,39)*Quaternion(0,-16,0)
     app.bench={
         item=item,w=w,side=side,
-        tool="rub",stage=C.stage(w),age=0,spin=spin,
+        tool="rub",stage=C.stage(w),doneToday=C.doneToday(w),age=0,spin=spin,
         returnTo=returnTo or (prev and prev.returnTo) or "detail",
         autoRub=false,
     }
@@ -73,8 +73,6 @@ function B.act(app,k,i)
         end
     elseif k=="patinaStyle" and i>=1 and i<=#C.styles then
         b.w.patinaStyle=i
-        -- If playing a pair, keep style harmonious if user wishes? Let each side store its own or sync gently:
-        -- Syncing the active piece gives instant live preview!
         b.dirty=true
         B.save(app)
         Audio.play("pick",.45)
@@ -82,7 +80,11 @@ function B.act(app,k,i)
         if C.wet(b.w)>0 then
             b.airy=C.wet(b.w)
             b.start=b.age
-        elseif b.stage<5 then
+        elseif b.stage>=5 then
+            app:message("已玉化大成，无需再盘")
+        elseif C.doneToday(b.w) then
+            app:message("今日盘玩已完成，明天再来继续养色")
+        else
             b.autoRub=not b.autoRub
             Audio.play("pick",.45)
         end
@@ -105,7 +107,7 @@ function B.down(app,d,x,y)
     if d.id=="original" then b.compare=true return end
     if d.id~="careFruit" then return end
     d.touched=Stage.shellPoint(x,y)~=nil
-    d.tool=d.touched and not b.airy and C.wet(b.w)<=0 and b.stage~=5 and "rub" or nil
+    d.tool=d.touched and not b.airy and C.wet(b.w)<=0 and b.stage~=5 and not C.doneToday(b.w) and "rub" or nil
     d.spare=0
 end
 
@@ -127,7 +129,9 @@ function B.drag(app,d,x,y,dx,dy,phase)
             if point and d.touched and d.dist>3 then
                 local w=b.w
                 local len=min(140,math.sqrt(dx*dx+dy*dy))
-                d.spare=d.spare+len*.72
+                -- Normalized so a few relaxed rubs (~320px drag) cleanly reach 100% of today's quota.
+                local rate=max(.35,C.dayQuota(w)/320)
+                d.spare=d.spare+len*rate
                 local units=math.floor(d.spare)
                 d.spare=d.spare-units
                 if units>=1 and C.stroke(w,"rub",units) then
@@ -157,19 +161,21 @@ function B.tick(app,dt)
     if b.airy and (b.age-b.start>=2.0 or C.wet(b.w)==0) then
         b.airy=nil
         b.dirty=C.dry(b.w)
+        b.doneToday=C.doneToday(b.w)
         B.save(app)
     end
-    -- Effortless slow-patina autoplay mode: gently turns walnut while visibly transforming its patina.
-    if b.autoRub and not b.airy and C.wet(b.w)<=0 and b.stage<5 then
-        local q=Quaternion(dt*18,dt*48,0)
+    -- Effortless daily auto-rub: turns walnut smoothly and finishes today's 100% quota in ~2.6s.
+    if b.autoRub and not b.airy and C.wet(b.w)<=0 and b.stage<5 and not C.doneToday(b.w) then
+        local q=Quaternion(dt*18,dt*52,0)
         b.spin=b.spin and (q*b.spin):Normalized() or q
-        b.autoSpare=(b.autoSpare or 0)+dt*135
+        local speed=max(45,C.dayQuota(b.w)/2.6)
+        b.autoSpare=(b.autoSpare or 0)+dt*speed
         local units=math.floor(b.autoSpare)
         if units>=1 then
             b.autoSpare=b.autoSpare-units
             if C.stroke(b.w,"rub",units) then
                 b.dirty=true
-                if b.age-(b.sound or -1)>.42 then
+                if b.age-(b.sound or -1)>.40 then
                     Audio.play("pick",.22)
                     b.sound=b.age
                 end
@@ -179,13 +185,26 @@ function B.tick(app,dt)
     if b.dirty then
         b.since=b.since or b.age
         local idle=not app.down and not b.autoRub and b.age-(b.last or 0)>=(app.store.quiet or .4)
-        if idle or b.age-b.since>=(b.autoRub and 1.5 or 2) then B.save(app) end
+        if idle or b.age-b.since>=(b.autoRub and 1.2 or 2) then B.save(app) end
     end
     local stage=C.stage(b.w)
+    local doneNow=C.doneToday(b.w)
     if stage~=b.stage then
         b.stage,b.reveal=stage,b.age
-        if stage==5 then b.autoRub=false B.save(app) end
+        if stage==5 then
+            b.autoRub=false
+            b.doneToday=true
+            B.save(app)
+            app:message("已玉化大成！身价涨至 ¥"..tostring(C.appraise(b.w)))
+        end
         Audio.play(stage==5 and "big" or "ding",.7)
+    elseif doneNow and not b.doneToday then
+        b.doneToday=true
+        b.autoRub=false
+        b.reveal=b.age
+        B.save(app)
+        Audio.play("ding",.75)
+        app:message("今日盘玩已完成！皮色已润深，明天再来继续养")
     end
 end
 

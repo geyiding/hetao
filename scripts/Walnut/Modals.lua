@@ -272,8 +272,12 @@ local function catalog(app)
             P.fill(24,cy+103,342,26,0x5E2812,225,6)
             text(195,cy+116,string.format("发现更绝配！库中单只换伴可达 %.1f%%（+%.1f%%）",sel.better.newPair.matchPct,sel.better.deltaPct),12.5,0xFFE8A6,nil,"bold",332)
         else
-            local vInfo=D.varieties[w.a.type or 1]
-            text(26,cy+114,w.card and "配对卡天造双生 · 存库按天数自动上色增值" or (vInfo and (vInfo.patinaDesc.."（满包浆×"..string.format("%.2f",vInfo.patinaBonus).."）") or "存库按天数自动上色增值"),12.5,soft,"l",nil,338)
+            local doneA,doneB=Care.doneToday(w.a),Care.doneToday(w.b)
+            local fullBoth=(Care.stage(w.a)==5 and Care.stage(w.b)==5)
+            local noteStr=fullBoth and "双核已玉化大成，身价达满级包浆加成"
+                or (doneA and doneB) and "今日两颗均已盘玩完成，明天继续养色增值"
+                or "每天盘玩推进当日养色进度，身价随包浆自然上涨"
+            text(26,cy+114,noteStr,12.5,fullBoth and jade or soft,"l",nil,338)
         end
         btn("catCare",24,btnY,104,44,"盘玩养护","jade","catalogCare",sel.idx,14)
         btn("catPair",136,btnY,116,44,sel.better and "换伴提配 ↑" or (w.card and "鉴赏对子" or "对子/换伴"),sel.better and "gold" or "ink","selectStock",sel.idx,14)
@@ -306,8 +310,19 @@ local function catalog(app)
             P.fill(24,cy+104,342,24,0x103D31,225,5)
             text(195,cy+116,string.format("库中有 %d 颗可试配单只（最高契合 %.1f%%）· 去试配比一比！",validCount,bestPct),12.5,jade,nil,"bold",332)
         else
-            local vInfo=D.varieties[w.type or 1]
-            text(26,cy+114,D.validForPair(w) and (vInfo and ("存库约 "..vInfo.patinaDays.." 天自然玉化，满包浆增值 ×"..string.format("%.2f",vInfo.patinaBonus)) or "暂无库内可配单只") or "此果有硬伤或未熟透，单只折现或盘玩收藏",12.5,soft,"l",nil,338)
+            local doneD,totD=Care.daysDone(w)
+            local statusStr
+            if Care.stage(w)==5 then
+                statusStr="已玉化大成 100%，身价达满级包浆加成"
+            elseif Care.doneToday(w) then
+                statusStr=string.format("今日盘玩已完成（已养 %d/%d 天），明天继续养色增值",doneD,totD)
+            else
+                local vInfo=D.varieties[w.type or 1]
+                statusStr=D.validForPair(w)
+                    and string.format("今日可盘（已养 %d/%d 天）· 满包浆身价×%.2f",doneD,totD,(vInfo and vInfo.patinaBonus) or 1.60)
+                    or "此果有硬伤或未熟透，单只折现或每日盘玩收藏"
+            end
+            text(26,cy+114,statusStr,12.5,Care.stage(w)==5 and jade or soft,"l",nil,338)
         end
         btn("catCare",24,btnY,104,44,"盘玩养护",w.reserved and "dull" or "jade","catalogCare",sel.idx,14)
         btn("catMatch",136,btnY,116,44,validCount>0 and "去试配找对" or "鉴赏详情",validCount>0 and "gold" or "ink","catalogMatch",sel.idx,14)

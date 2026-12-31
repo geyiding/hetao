@@ -223,6 +223,53 @@ function App:partner()
     end
     return s.bag[idx],idx
 end
+-- Keep warehouse views strictly separated:
+-- single inspection steps only among singles, pair view steps only among pairs,
+-- and trial/swap matching steps only among candidate mates (never jumping back to single view!).
+function App:bagNavInfo()
+    local s=self.s
+    if self.page=="shop" then
+        local n=#s.shop
+        return {mode="shop",pos=self.index,total=n,canStep=n>1,label=n>1 and (self.index.." / "..n) or nil}
+    end
+    local w=s.bag[self.index]
+    if not w then return {mode="empty",pos=0,total=0,canStep=false} end
+    if w.b and self.trial and self.trial.pairSwap then
+        local sw=self.trial.pairSwap
+        local keeper=sw.keepSide==1 and w.a or w.b
+        local cands=G.candidates(s,keeper,sw.pairIdx,false)
+        local pos=1
+        for ci,c in ipairs(cands) do if c.idx==sw.singleIdx then pos=ci break end end
+        return {mode="pairSwap",cands=cands,pos=pos,total=#cands,canStep=#cands>1,label="换伴试配 · 实时调优"}
+    elseif w.b then
+        local indices,pos={},1
+        for idx,v in ipairs(s.bag) do
+            if v.b then
+                indices[#indices+1]=idx
+                if idx==self.index then pos=#indices end
+            end
+        end
+        local n=#indices
+        return {mode="pair",indices=indices,pos=pos,total=n,canStep=n>1,label=n>1 and ("对子 "..pos.." / "..n) or "已成对子"}
+    elseif not self.single then
+        local cands=G.candidates(s,w,self.index,false)
+        local _,matchedIdx=self:partner()
+        local pos=1
+        for ci,c in ipairs(cands) do if c.idx==matchedIdx then pos=ci break end end
+        local n=#cands
+        return {mode="match",cands=cands,pos=pos,total=n,canStep=n>1,label=n>1 and ("配对试碰 · 候选 "..pos.." / "..n) or "配对试碰"}
+    else
+        local indices,pos={},1
+        for idx,v in ipairs(s.bag) do
+            if not v.b then
+                indices[#indices+1]=idx
+                if idx==self.index then pos=#indices end
+            end
+        end
+        local n=#indices
+        return {mode="single",indices=indices,pos=pos,total=n,canStep=n>1,label=n>1 and ("单只 "..pos.." / "..n) or nil}
+    end
+end
 -- 5-tier emotional outcome classification:
 -- 1="ruin"(归零/大赔), 2="loss"(小赔), 3="even"(平), 4="win"(小涨), 5="big"(切大涨)
 local function outcomeTier(w)
@@ -627,14 +674,57 @@ function App:act(k,i)
         else self:go(k) end
         cue="slide"
     elseif k=="next" or k=="prev" then
-        local list=self.page=="shop" and s.shop or s.bag
-        if #list==0 then return end
-        self.index=(self.index-1+(k=="next" and 1 or -1))%#list+1
-        local face,overlay=self.face,self.overlay
-        self:resetView()
-        self.face,self.overlay=face,overlay
-        if self.page=="bag" and s.business then self.single=not list[self.index].b end
-        cue="pick"
+        local step=k=="next" and 1 or -1
+        local nav=self:bagNavInfo()
+        if nav.mode=="match" then
+            -- Pairing screen stays strictly in pairing screen: arrows cycle candidate mates only!
+            local w=s.bag[self.index]
+            local cands=nav.cands
+            if not w or not cands or #cands<=1 then return end
+            local nextPos=(nav.pos-1+step)%#cands+1
+            local nextIdx=cands[nextPos].idx
+            local mate=s.bag[nextIdx]
+            if not mate or mate.b then return end
+            self.manual=nextIdx
+            local np,_,pct=D.pair(mate,w,s.perks)
+            local tr=self:recordTrial(w,mate,np,pct)
+            Audio.play(tr.isNewBest and (pct>=96.5 and "big" or "ding") or (np and (pct>=95.5 and "ding" or "pick") or "tap"))
+            return
+        elseif nav.mode=="pairSwap" then
+            local sw=self.trial and self.trial.pairSwap
+            local p=sw and s.bag[sw.pairIdx]
+            local cands=nav.cands
+            if not p or not p.b or not cands or #cands<=1 then return end
+            local keeper=sw.keepSide==1 and p.a or p.b
+            local nextPos=(nav.pos-1+step)%#cands+1
+            local nextIdx=cands[nextPos].idx
+            local v=s.bag[nextIdx]
+            if not v or v.b then return end
+            sw.singleIdx=nextIdx
+            local np,_,pct=D.pair(keeper,v,s.perks)
+            local tr=self:recordTrial(keeper,v,np,pct,sw)
+            Audio.play(tr.isNewBest and (pct>=97 and "big" or "ding") or (np and "pick" or "tap"))
+            return
+        elseif nav.mode=="pair" or nav.mode=="single" then
+            -- Pairs only step among pairs; singles only step among singles — never mix!
+            local indices=nav.indices
+            if not indices or #indices<=1 then return end
+            local nextPos=(nav.pos-1+step)%#indices+1
+            self.index=indices[nextPos]
+            local face,overlay=self.face,self.overlay
+            self:resetView()
+            self.face,self.overlay=face,overlay
+            self.single=(nav.mode=="single")
+            cue="pick"
+        else
+            local list=self.page=="shop" and s.shop or s.bag
+            if #list<=1 then return end
+            self.index=(self.index-1+step)%#list+1
+            local face,overlay=self.face,self.overlay
+            self:resetView()
+            self.face,self.overlay=face,overlay
+            cue="pick"
+        end
     elseif k=="other" or k=="pickMate" then
         if self.trial and self.trial.pairSwap then
             local sw=self.trial.pairSwap
