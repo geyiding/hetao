@@ -256,11 +256,12 @@ const types=[[4,2,10,.91],[22,2,8,.84],[17,2,8.7,1.02],[61,2,10.5,.96],[33,2,12.
 // seams and tip. R = seam distance in the base column, radial offset in
 // the other three. GB = octahedral normal, A = cavity light.
 const study=process.argv.includes('--guide')
+const husksOnly=process.argv.includes('--husks')
 const studyTiles=[[3,5],[1,6],[4,7],[2,8],...[9,10].flatMap(pattern=>[6,7,8,9,10,11].map(mesh=>[mesh,pattern])),
   ...[6,7].flatMap(pattern=>[7,9,10].map(mesh=>[mesh,pattern]))]
 const W=240,H=149,width=W*4,height=H*(study?Math.ceil(studyTiles.length/4):types.length)
 const pixels=Buffer.alloc((width*4+1)*height)
-for(const [i,params] of types.entries()){
+if(!husksOnly) for(const [i,params] of types.entries()){
   let base
   const tiles=study?[[i+1,1,-1],...studyTiles.map(([mesh,pattern],slot)=>[mesh,pattern,slot]).filter(t=>t[0]===i+1)]
     :[1,2,3,4].map(p=>[i+1,p,i*4+p-1])
@@ -299,13 +300,14 @@ function chunk(name,bytes){
 }
 const header=Buffer.alloc(13)
 header.writeUInt32BE(width);header.writeUInt32BE(height,4);header[8]=8;header[9]=6
-fs.writeFileSync(dir+'../Textures/'+(study?'GuideRelief':'ShellRelief')+'.png',Buffer.concat([
+if(!husksOnly) fs.writeFileSync(dir+'../Textures/'+(study?'GuideRelief':'ShellRelief')+'.png',Buffer.concat([
   Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',header),chunk('IDAT',deflateSync(pixels)),chunk('IEND',Buffer.alloc(0))]))
 if(study||process.argv.includes('--shells')) process.exit(0)
 function husk(a,v,k=1,mode=0){
   let t=(v-.5)*PI,y=sin(t),r=cos(t),x=sin(a)*r,z=-cos(a)*r
   let n=noise(x*3+12,y*3,z*3),m=noise(x*6,y*6+8,z*6)
-  let q=(1+.018*n+.009*m+.017*x-.016*y+.017*cos(a*3)*r)*k
+  // Keep the base skin neutral. The particular shell raises it at runtime.
+  let q=(1+.018*n+.009*m+.017*x-.016*y)*k
   return [x*q,(y*(1-.079*bell(r/.16))+.012*n+.005*m)*k,z*q,mode,.5+.26*n+.09*m]
 }
 const globe=new Mesh()
@@ -360,6 +362,7 @@ for(let i=0;i<6;i++){
   },end===0)
   s.save('Peel'+i)
 }
+if(husksOnly) process.exit(0)
 const flat=new Mesh()
 flat.grid(1,1,(u,v)=>[u-.5,.5-v,0,u,v])
 flat.save('Backdrop')

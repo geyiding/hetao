@@ -14,6 +14,22 @@ function File(k,mode)
         Close=function() end
     }
 end
+do
+    local shelf=S.open(41015)
+    local biz=shelf.data.business
+    assert(G.buy(biz,2) and G.strip(biz) and G.finishClean(biz) and G.dispose(biz,true))
+    assert(G.openStreet(biz) and shelf:commit())
+    local w=G.stand(biz,20)[3]
+    assert(G.order(biz,3,20,w) and shelf:commit())
+    local loaded=S.open(12)
+    local saved=loaded.data.business
+    assert(#G.stand(saved,20)==2 and saved.cash==biz.cash and saved.bag[2].seed==w.seed)
+    assert(G.refreshStreet(saved) and loaded:commit())
+    local fresh=S.open(98).data.business
+    assert(#G.stand(fresh,20)==3 and fresh.street.seed==saved.street.seed)
+    print("PASS: purchased single, sold slot and new street survive actual Store commits")
+    disk={}
+end
 local st=S.open(94713)
 assert(st.rev==0 and st.data.run.cash==1000)
 local s=st.data.run

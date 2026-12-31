@@ -74,6 +74,33 @@ function Start()
         qaMode=mode
         return
     end
+    if mode:match("^street") then
+        local biz=Game.new(21023,true)
+        app.store.data.business=biz
+        app:switchMode(biz)
+        if mode~="streetEmpty" then
+            assert(Game.buy(biz,2) and Game.strip(biz) and Game.finishClean(biz) and Game.dispose(biz,true))
+        end
+        if mode=="streetMulti" then
+            local mate={}
+            for key,v in pairs(biz.bag[1]) do mate[key]=v end
+            biz.bag[2]=mate
+        end
+        app:act("shop")
+        if mode=="streetSingle" then app:act("pickGood",3) end
+        if mode=="streetDetail" then app:act("pickGood",2) end
+        if mode=="streetOnly" then app:act("onlyMatched") end
+        if mode=="streetMulti" then
+            app:act("pickGood",2)
+            local found=assert(app.booth.detail.match)
+            local id=found.idx
+            app:act("streetMate")
+            assert(id~=found.idx)
+        end
+        if mode=="streetMiss" then app:act("next") end
+        if mode=="streetFlow" then qaMode=mode end
+        return
+    end
     if mode=="emptyCard" then
         local w=app.s.shop[1]
         w.ripe,w.value=2,0
@@ -338,7 +365,7 @@ function Start()
     end
     if mode=="shop" or mode=="pair" or mode=="patina" then
         app:act("shop")
-        if mode~="shop" then app:act("buyPair") assert(s.pairs==1) if mode=="patina" then app:act("patina") end end
+        if mode~="shop" then app:act("order") app:act("combine") assert(s.pairs==1) if mode=="patina" then app:act("patina") end end
         return
     end
 end

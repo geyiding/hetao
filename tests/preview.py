@@ -57,6 +57,8 @@ if a.mode=="carePairVerify5":
     assert "[CarePairTest] PASSED" in log, "pair interaction did not finish"
 if a.mode in ("stallTouch","stallOffer"):
     assert "[StallTest] PASSED" in log, "stall interaction did not finish"
+if a.mode=="streetFlow":
+    assert "[StreetTest] PASSED" in log, "street interactions incomplete"
 if a.mode=="stallTouch":
     assert "[StallTest] RECOVERED" in log, "pending edits did not survive switching"
 if a.mode=="mixTouch":
