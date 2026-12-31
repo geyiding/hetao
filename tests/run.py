@@ -14,5 +14,5 @@ def native(t):
 runtime.globals().cjson=runtime.table_from(dict(encode=lambda t:json.dumps(native(t),ensure_ascii=False,separators=(",",":")),decode=lambda s:runtime.table_from(json.loads(s),recursive=True)))
 for path in Path("scripts").rglob("*.lua"):
     runtime.execute("assert(loadfile(...))",path.as_posix())
-for name in (sys.argv[1:] or ["pricing","rarity","workbench","rules","rubbing","stall_safety","storage","comparison","modes","guide","shape","market","care"]):
+for name in (sys.argv[1:] or ["pricing","rarity","workbench","rules","street","husk","rubbing","stall_safety","storage","comparison","modes","guide","shape","market","care"]):
     runtime.execute((Path("tests")/(name+".lua")).read_text(encoding="utf-8"))

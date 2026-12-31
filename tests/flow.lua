@@ -81,6 +81,64 @@ local function rubShell(rounds)
 end
 local function flow()
     if not qaMode or app.lock>0 or #app.hits==0 then return end
+    if qaMode=="streetFlow" then
+        n=n+1
+        local s=app.s
+        local b=app.booth
+        if n==1 then
+            assert(#b.all==96 and #b.visible==24 and not b.detail and not app.spec.pair)
+            tap("good3")
+        elseif n==2 then
+            assert(b.detail and not b.detail.match)
+            tap("returnShelf")
+        elseif n==3 then
+            local g=target("good3")
+            local x,y=g.x+45,g.y+30
+            pointer("Down",x,y) pointer("Move",x-92,y) pointer("Up",x-92,y)
+            assert(b.page==2 and not b.detail)
+        elseif n==4 then
+            tap("prev") assert(b.page==1)
+        elseif n==5 then
+            tap("good2")
+            assert(math.abs(b.detail.match.pair.matchPct-85.8)<.01)
+        elseif n==6 then
+            tap("order")
+            assert(#s.bag==2 and s.cash==303 and s.pairs==0 and #app.booth.all==95)
+        elseif n==7 then
+            tap("onlyMatched")
+            assert(b.only and #b.hits>0)
+            for j,row in ipairs(b.visible) do
+                assert(row.match and (j==1 or row.match.pair.matchPct<=b.visible[j-1].match.pair.matchPct))
+            end
+        elseif n==8 then
+            local ads=require("Walnut/Ads")
+            local original=ads.watch
+            local batch=s.street
+            ads.watch=function(opts) opts.onFail("中断") end
+            tap("adStreet")
+            assert(batch==s.street)
+            ads.watch=function(opts) opts.onReward() opts.onReward() end
+            app:act("adStreet")
+            ads.watch=original
+            assert(s.street.seed==batch.seed*48271%2147483647 and #app.booth.all==96 and app.booth.only)
+        elseif n==9 then
+            tap("onlyMatched") assert(not b.only)
+        elseif n==10 then
+            tap("prev") assert(b.page==4)
+        elseif n==11 then
+            tap("next") assert(b.page==1)
+        elseif n==12 then
+            tap("greens")
+        elseif n==13 then
+            assert(not app.booth and not Stage.drawers and not Stage.thumbs[20].root.enabled)
+            tap("shop")
+        else
+            assert(app.booth and #app.booth.visible==24 and not app.booth.detail)
+            print("[StreetTest] PASSED")
+            qaMode=nil
+        end
+        return
+    end
     if qaMode=="stallTouch" or qaMode=="stallTap" or qaMode=="stallOffer" then
         n=n+1
         local s=app.s
@@ -349,7 +407,7 @@ local function flow()
             n=n-1 return
         end
         dragChecks("shop",2)
-        tap("buyPair") assert(s.pairs==1 and #s.bag==1 and app.page=="bag")
+        tap("order") app:act("combine") assert(s.pairs==1 and #s.bag==1 and app.page=="bag")
         assert(reload().bag[1].value==s.bag[1].value)
     elseif n==9 then
         if bookStep<13 then

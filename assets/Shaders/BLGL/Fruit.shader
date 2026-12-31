@@ -9,6 +9,11 @@ uniform vec4 u_touch = vec4(0.);
 uniform vec4 u_pulp = vec4(0.);
 uniform vec4 u_ripe = vec4(0.); // husk: bruise, pinhole, youngTint, 0 | shell: 0, 0, 0, ripe(0=mature,1=unripe,2=hollow)
 uniform vec4 u_shape = vec4(1.,3.,2.,2.);
+// Four local shell axes, their transmitted heights and the shoulder profile.
+uniform vec4 u_railX = vec4(0.);
+uniform vec4 u_railZ = vec4(0.);
+uniform vec4 u_lift = vec4(0.);
+uniform vec4 u_husk = vec4(0.);
 uniform vec4 u_study = vec4(0.);
 uniform vec4 u_min = vec4(-1.2);
 uniform vec4 u_max = vec4(1.2);
@@ -25,6 +30,38 @@ void vertex(){
     v_nrm=NORMAL;
     v_surface=vec3(0.,UV);
     v_pulp=0.;
+    // Whole fruit, crown and peel share this envelope. A radial displacement
+    // leaves the angular coordinates of the tool, blemishes and cut unchanged.
+    if(u_fruit.x<.5 && u_husk.x>0. && dot(VERTEX.xz,VERTEX.xz)>.000001){
+        vec3 dir=normalize(VERTEX);
+        float y=dir.y;
+        float shoulder=u_husk.z*smoothstep(-.12,.72,y);
+        vec2 side=normalize(dir.xz-vec2(shoulder*(1.-y*y),0.));
+        vec4 ax=u_railX, az=u_railZ, height=u_lift;
+        if(u_husk.y>.5){
+            // Two long flanks turn outwards as the short front seam dies away.
+            height.x*=smoothstep(-.05,.43,y);
+            az.yz*=smoothstep(-.11,.71,y);
+            ax.yz=sign(ax.yz)*sqrt(max(vec2(0.),1.-az.yz*az.yz));
+        }
+        // A rounded crest nested in the much broader swell of the flesh.
+        vec4 gap=u_husk.x*(1.-ax*side.x-az*side.y);
+        vec4 ridge=max(vec4(0.),1.-gap);
+        vec4 crest=max(vec4(0.),1.-4.*gap);
+        float lean=.68*shoulder;
+        float bulge=dot(height,.72*ridge*ridge*ridge+.28*crest*crest*crest)+lean*side.x;
+        float taper=1.-y*y*y*y;
+        float scale=1.+taper*bulge;
+        VERTEX*=scale;
+        // Slope of the broad lobes under the original fine pore normals.
+        // No painted stripes; the highlight moves with the light and viewpoint.
+        vec4 slope=3.*u_husk.x*height*(.72*ridge*ridge+1.12*crest*crest);
+        vec2 tangent=vec2(-side.y,side.x);
+        float da=dot(slope,ax*tangent.x+az*tangent.y)+lean*tangent.x;
+        vec2 bend=tangent*da*length(dir.xz)*(1.+y*y);
+        vec3 gradient=vec3(bend.x,0.,bend.y)-4.*y*y*y*bulge*(vec3(0.,1.,0.)-y*dir);
+        v_nrm=normalize(NORMAL-gradient*dot(NORMAL,dir)/scale);
+    }
     if(u_fruit.x < -0.5){
         vec3 direction=normalize(VERTEX);
         float lon=fract(atan(direction.x,-direction.z)*.159154943+1.);

@@ -150,7 +150,7 @@ function M.open(app)
         -- Do not expose unopened stock via the book.
         if app.filter~="sealed" then item=app.catalogFruit end
     elseif s.stage=="market" and app.page=="bag" then item=s.bag[app.index]
-    elseif s.stage=="market" and app.page=="shop" then item=s.shop[app.index]
+    elseif s.stage=="market" and app.page=="shop" then item=app.booth and app.booth.detail and app.booth.detail.w or s.shop[app.index]
     else item=s.latest or s.star end
     local mine=item and (item.a or item)
     local g={mine=mine,mate=item and item.b,age=0,dealer=app.page=="shop"}

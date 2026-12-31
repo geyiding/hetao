@@ -5,6 +5,7 @@ local Care=require("Walnut/Care")
 local Shape=require("Walnut/Shape")
 local Rub=require("Walnut/Rub")
 local Compare=require("Walnut/Compare")
+local Husk=require("Walnut/Husk")
 local sin, cos, min, max, pi = math.sin, math.cos, math.min, math.max, math.pi
 local paths = {
     "Models/Pit1.mdl","Models/Pit2.mdl","Models/Pit3.mdl","Models/Pit4.mdl",
@@ -136,7 +137,8 @@ end
 -- Orthographic hit test in the fruit's local space, including its height and spin.
 -- The outer envelope stays selectable after the surface has been rubbed away.
 function Stage.contact(x,y,initial)
-    local node=Stage.actors[1].node
+    local actor=Stage.actors[1]
+    local node=actor.node
     local p=Vector3((x-195)*.01,(Stage.h*.5-y)*.01,0)
     local a=node:WorldToLocal(p)
     local d=(node:WorldToLocal(p+Vector3(0,0,-1))-a):Normalized()
@@ -144,11 +146,34 @@ function Stage.contact(x,y,initial)
     local det=1-a:DotProduct(a)+b*b
     -- A spherical envelope alone over-picks the hollow at the stem and the
     -- irregular rim. Confirm the initial gesture against the displayed mesh.
+    local profile=actor.envelope
+    local radius=1
+    local missed=false
     if initial and det<.38 then
-        if det<-.22 then return nil end
+        if det<-.32 then return nil end
         local hit=Stage.octree:RaycastSingle(Ray(p+Vector3(0,0,-5),Vector3(0,0,1)),RAY_TRIANGLE,8,DRAWABLE_GEOMETRY)
-        if not hit or not hit.drawable then return nil end
-        return node:WorldToLocal(hit.position):Normalized()
+        if hit and hit.drawable then
+            local base=node:WorldToLocal(hit.position)
+            if not profile then return base:Normalized() end
+            radius=math.sqrt(base:DotProduct(base))
+        elseif not profile then return nil
+        else missed=true end
+    end
+    if profile then
+        -- Engine triangle picks see only the neutral mesh. Refine the ray
+        -- against the shader envelope, including a raised rim outside it.
+        local closest=a-d*b
+        local distance2=closest:DotProduct(closest)
+        if distance2>1.32 then return nil end
+        local t=math.sqrt(max(0,radius*radius-distance2))
+        for _=1,3 do
+            local inv=1/math.sqrt(max(.000001,distance2+t*t))
+            local rise=Husk.rise(profile,(closest.x+d.x*t)*inv,(closest.y+d.y*t)*inv,(closest.z+d.z*t)*inv)
+            local r=radius*(1+rise)
+            if r*r<distance2 or (missed and rise<=0) then return nil end
+            t=math.sqrt(r*r-distance2)
+        end
+        return (closest+d*t):Normalized()
     end
     if det<0 then return nil end
     return a+d*(math.sqrt(det)-b)
@@ -222,6 +247,16 @@ local function shell(mat,f,idx)
 end
 local function huskParams(mat,f)
     uniform(mat,"u_ripe",f.huskBruise and 1 or 0,f.huskPinhole and 1 or 0,(f.tint or .5)<.44 and 1 or 0,0)
+    local p=Husk.profile(f)
+    if not p then
+        uniform(mat,"u_husk",0,0,0,0)
+        return
+    end
+    uniform(mat,"u_railX",table.unpack(p.x))
+    uniform(mat,"u_railZ",table.unpack(p.z))
+    uniform(mat,"u_lift",table.unpack(p.height))
+    uniform(mat,"u_husk",p.sharp,p.short and 1 or 0,p.lean,0)
+    return p
 end
 local function bind(o,f)
     if o.f==f then return end
@@ -231,7 +266,7 @@ local function bind(o,f)
     o.variant=Compare.variant(f)
     o.obj.model=cache:GetResource("Model",paths[idx])
     uniform(o.skin,"u_fruit",0,f.tint,f.spots,f.seed*.001)
-    huskParams(o.skin,f)
+    o.husk=huskParams(o.skin,f)
     shell(o.core,f,idx)
 end
 local function finish(mat,w,look,motion)
@@ -263,6 +298,7 @@ local function pose(o,f,x,y,r,yaw,tilt,kind,time,sweep,patina,spin)
     local green=kind=="green"
     local wash=kind=="wash"
     local bare=kind=="bare" or wash
+    o.envelope=not bare and o.husk or nil
     local lifting=kind=="split"
     local strip=kind=="strip"
     local rub=(wash or not bare) and not green and (f.rub or (strip and o.wear)) or nil
@@ -329,8 +365,8 @@ function Stage.cutLine(r,cy)
     return 195-.45*r,195+.45*r,cy-.795*r
 end
 -- Inventory miniatures use the very same shell, shape and pigment as inspection.
--- Only the visible six slots allocate nodes, and use a shared orthographic camera.
-local function preview(id,w,green,x,y,r)
+-- Only visible slots allocate nodes, shared between the warehouse and street.
+local function preview(id,w,green,x,y,r,front)
     local item=Stage.thumbs[id]
     if not w then if item then item.root.enabled=false end return end
     if not item then
@@ -357,8 +393,8 @@ local function preview(id,w,green,x,y,r)
     local scale=r*.01
     local k=green and w.form or math.min(1.15,w.height/w.edge)
     item.root.scale=Vector3(scale,k*scale,scale)
-    item.root.position=Vector3((x-195)*.01,(Stage.h*.5-y)*.01,-1)
-    item.root.rotation=Quaternion(-22,id%2==0 and -18 or 18,0)
+    item.root.position=Vector3((x-195)*.01,(Stage.h*.5-y)*.01,front and -4 or -1)
+    item.root.rotation=front and Quaternion(-12,0,0) or Quaternion(-22,id%2==0 and -18 or 18,0)
 end
 local SLOT_BGS={
     sealed="image/slot_bg/sealed_20261230072314.png",
@@ -390,7 +426,7 @@ local function slotCard(j,entry,selected)
         Stage.slotCards[j]=card
     end
     card.node.enabled=true
-    local tier=slotTier(entry)
+    local tier=entry.market and (entry.match and "fine" or "common") or slotTier(entry)
     if card.tier~=tier then
         local tex=Stage.slotTex[tier]
         if not tex then
@@ -403,13 +439,31 @@ local function slotCard(j,entry,selected)
         end
     end
     local sz=entry.size or entry.height or 84
-    local cx,cy=entry.x+sz*.5,entry.y+sz*.5
-    card.node.position=Vector3((cx-195)*.01,(Stage.h*.5-cy)*.01,.5)
-    card.node.scale=Vector3(sz*.01,sz*.01,1)
+    local height=entry.height or sz
+    local cx,cy=entry.x+sz*.5,entry.y+height*.5
+    card.node.position=Vector3((cx-195)*.01,(Stage.h*.5-cy)*.01,entry.front and -2.5 or .5)
+    card.node.scale=Vector3(sz*.01,height*.01,1)
     uniform(card.mat,"u_card",selected and 1 or 0,(entry.fruit and entry.fruit.b) and 1 or 0,0,0)
 end
 local function drawSlots(drawers)
+    if drawers and drawers.street and Stage.drawers==drawers then return end
+    local prev=Stage.drawers
     Stage.drawers=drawers
+    if drawers and drawers.street then
+        for j=1,math.max(18,#drawers.slots,prev and #prev.slots or 0) do
+            local e=drawers.slots[j]
+            slotCard(j,e,e and e.match~=nil)
+            if e then
+                local w=e.fruit
+                local radius=e.front and 47 or min(32,(e.height-31)*.425)
+                preview(j,w,false,e.x+e.size/2,e.y+e.height/2,radius/max(1,w.height/w.edge),e.front)
+            else preview(j,nil) end
+        end
+        return
+    end
+    if prev and prev.street then
+        for j=10,#prev.slots do slotCard(j,nil) preview(j,nil) end
+    end
     for j=1,9 do
         local entry=drawers and drawers.slots[j]
         local selected=(entry~=nil and drawers.selected==entry)

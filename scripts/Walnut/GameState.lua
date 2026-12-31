@@ -158,6 +158,10 @@ function G.dispose(s,keep)
     if s.business and not pending and ((s.lossStreak or 0)>=2 or (prevStreak>=2 and (s.lossStreak or 0)==0)) then
         s.stock=D.basket(s)
         s.selected=bestAffordable(s)
+        if s.street then
+            -- Restock the local dealer even when the green batch was replaced.
+            s.shop=D.shop({seed=s.seed,bag=s.bag,business=true,opened=s.opened,taughtPair=s.taughtPair})
+        end
         s.rerolled=false
     else
         refresh(s)
@@ -191,12 +195,80 @@ function G.sell(s,i)
     if s.business and not G.canBuy(s) and s.cash>=60 then s.rerolled=false end
     return true
 end
-function G.order(s,i)
+-- Stall one is the original dealer, who restocks as the player opens fruit.
+-- The rest of the street uses a private draw stream. Revisiting a stall never
+-- rerolls it, advances green-fruit RNG or serializes 69 extra fruit per save.
+G.standNames={
+    "老街口","松风阁","老陈文玩","清赏堂","石桥摊","山里人家",
+    "双松斋","小满堂","葫芦巷","郑记核桃","竹影轩","西街老周",
+    "藏趣阁","听雨铺","槐树下","秦岭小铺","同好堂","河畔摊",
+    "南门张记","桃源斋","拾珍铺","东篱小馆","如意坊","巷尾老铺",
+    "山泉居","老赵核桃","藏春阁","南山堂","燕北斋","古槐铺","山前小院","桥头李记",
+}
+G.STANDS=#G.standNames
+local function streetBatch(s,seed)
+    local targets={}
+    for i=#s.bag,1,-1 do
+        local a=s.bag[i]
+        if not a.retail and not a.reserved and D.validForPair(a) then
+            targets[#targets+1]={type=a.type,defect=a.defect,edge=a.edge,height=a.height,belly=a.belly,
+                ribs=a.ribs,shortRib=a.shortRib,bone=a.bone,pattern=a.pattern,tone=a.tone}
+            if #targets==G.STANDS-1 then break end
+        end
+    end
+    return {seed=seed,targets=targets,sold={}}
+end
+function G.openStreet(s)
+    if not s.business or s.stage~="market" or s.street then return false end
+    s.street=streetBatch(s,s.seed)
+    return true
+end
+local function stockAt(batch,n)
+    local seed=(batch.seed+n*104729)%2147483646+1
+    local draw={seed=seed,business=true,opened=8,bag={}}
+    -- Some dealers carry pieces near the player's measurements, while
+    -- the other tables keep their independent assortment of cultivars.
+    if #batch.targets>0 and (n==1 or D.rand(draw)<.40) then
+        draw.bag[1]=batch.targets[(n-1)%#batch.targets+1]
+    end
+    local goods=D.shop(draw)
+    local slot=1+math.floor(D.rand(draw)*3)
+    goods[2],goods[slot]=goods[slot],goods[2]
+    for j=3,1,-1 do
+        local w=goods[j]
+        local key="s"..n.."_"..j
+        -- A few dealers misprice singles. Their actual appraisal stays intact.
+        local roll=D.rand(draw)
+        if roll<.04 then w.cost=math.max(1,math.floor(w.value*.88+.5))
+        elseif roll>.96 then w.cost=math.floor(w.value*1.75+.5) end
+        if batch.sold[key] then table.remove(goods,j) else w.stallKey=key end
+    end
+    return goods
+end
+function G.stand(s,n)
+    if not n or n==1 then return s.shop end
+    if not s.business or not s.street or n<2 or n>G.STANDS or n%1~=0 then return {} end
+    return stockAt(s.street,n)
+end
+function G.refreshStreet(s)
+    if not s.business or s.stage~="market" or not s.street then return false end
+    s.street=streetBatch(s,s.street.seed*48271%2147483647)
+    s.shop=stockAt(s.street,1)
+    for _,w in ipairs(s.shop) do w.stallKey=nil end
+    return true
+end
+function G.order(s,i,n,shown)
     if s.stage~="market" then return false end
-    local w=s.shop[i]
-    if not w or w.cost>s.cash then return false end
+    local list=G.stand(s,n)
+    local w=list[i]
+    if not w or w.b or (shown and (shown.seed~=w.seed or shown.cost~=w.cost or shown.stallKey~=w.stallKey)) then return false end
+    if w.cost>s.cash then return false end
     pay(s,w.cost)
-    local bought=table.remove(s.shop,i)
+    local bought=table.remove(list,i)
+    if bought.stallKey then
+        s.street.sold[bought.stallKey]=true
+        bought.stallKey=nil
+    end
     if s.business then Care.initAging(bought) end
     s.bag[#s.bag+1]=bought
     return true
@@ -204,7 +276,7 @@ end
 function G.combine(s,i,j,fromShop)
     if s.stage~="market" then return false end
     local a,b=s.bag[i],(fromShop and s.shop or s.bag)[j]
-    if a and a.reserved or b and b.reserved then return false end
+    if (fromShop and s.business) or a and a.reserved or b and b.reserved then return false end
     local pair=D.pair(a,b,s.perks)
     if not pair or (fromShop and s.cash<b.cost) then return false end
     if fromShop then
@@ -221,13 +293,31 @@ function G.combine(s,i,j,fromShop)
     record(s,pair.value-pair.cost,D.title(a).." · "..pair.grade)
     return true
 end
-function G.bestMatch(s,w)
-    local best,idx=nil,nil
+function G.matchPool(s)
+    local pool={}
     for i,a in ipairs(s.bag) do
-        local p=D.pair(a,w,s.perks)
-        if p and (not best or p.matchPct>best.matchPct or (p.matchPct==best.matchPct and p.gain>best.gain)) then best,idx=p,i end
+        if not a.retail and not a.reserved and D.validForPair(a) then
+            local bucket=pool[a.type] or {}
+            bucket[#bucket+1]=i
+            pool[a.type]=bucket
+        end
     end
-    return idx,best
+    return pool
+end
+function G.bestMatch(s,w,pool)
+    local best,idx,count=nil,nil,0
+    for j=1,#(pool or s.bag) do
+        local i=pool and pool[j] or j
+        local a=s.bag[i]
+        if w and not a.b and not a.reserved and a.type==w.type and a.ribs==w.ribs and math.abs(a.edge-w.edge)<=1.81 then
+            local p=D.pair(a,w,s.perks)
+            if p then
+                count=count+1
+                if not best or p.matchPct>best.matchPct or (p.matchPct==best.matchPct and p.gain>best.gain) then best,idx=p,i end
+            end
+        end
+    end
+    return idx,best,count
 end
 -- List candidate partners in bag for single w (same variety singles first, then other singles).
 function G.candidates(s,w,excludeIdx,fromShop)
@@ -398,6 +488,15 @@ function G.valid(s)
     if s.sealed~=nil then
         if type(s.sealed)~="table" or not s.business and #s.sealed>0 then return false end
         for _,v in ipairs(s.sealed) do if v.b or v.rub or not fruit(v) then return false end end
+    end
+    if s.street then
+        local b=s.street
+        if not s.business or type(b)~="table" or not amount(b.seed) or b.seed<1 or
+            type(b.sold)~="table" or type(b.targets)~="table" or #b.targets>=G.STANDS then return false end
+        for _,w in ipairs(b.targets) do
+            if not D.varieties[w.type] or not amount(w.ribs) or w.edge<=0 or w.height<=0 or w.belly<=0
+                or not amount(w.pattern) or type(w.tone)~="number" then return false end
+        end
     end
     if #s.shop>3 or not s.business and #s.bag>52 then return false end
     for _,list in ipairs({s.bag,s.shop,s.stock}) do for _,w in ipairs(list) do if not fruit(w) then return false end end end

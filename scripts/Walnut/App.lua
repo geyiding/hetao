@@ -118,12 +118,79 @@ function App:openCatalog(filter,keepFruit)
     self.catalogFruit=keepFruit
     self.modal="catalog"
 end
+-- Keep the original stand and position for checkout, even when filtered.
+local pageSize=24
+function App:streetPage(number)
+    local b=self.booth
+    local rows=b.only and b.hits or b.all
+    b.pages=max(1,math.ceil(#rows/pageSize))
+    b.page=(number-1)%b.pages+1
+    self.streetPageNumber=b.page
+    b.detail,b.layout=nil,nil
+    self.index=nil
+    b.visible={}
+    for i=(b.page-1)*pageSize+1,min(b.page*pageSize,#rows) do
+        b.visible[#b.visible+1]=rows[i]
+    end
+end
+function App:loadStreet(page)
+    local b={all={},hits={},only=self.onlyMatched}
+    self.booth=b
+    local pool=G.matchPool(self.s)
+    for n=1,G.STANDS do
+        for slot,w in ipairs(G.stand(self.s,n)) do
+            local row={n=n,slot=slot,w=w,id=#b.all+1}
+            b.all[row.id]=row
+            local idx,p,count=G.bestMatch(self.s,w,pool[w.type] or {})
+            if p then
+                row.match={idx=idx,pair=p,count=count}
+                b.hits[#b.hits+1]=row
+            end
+        end
+    end
+    table.sort(b.hits,function(l,r)
+        local x,y=l.match.pair.matchPct,r.match.pair.matchPct
+        if x==y then return l.id<r.id end
+        return x>y
+    end)
+    local pages=math.ceil(#(b.only and b.hits or b.all)/pageSize)
+    self:streetPage(max(1,min(page,pages)))
+end
+function App:streetLayout()
+    local b=self.booth
+    if b.layout and b.layout.h==self.h then return b.layout end
+    local slots={}
+    local pitch=(self.h-244)/6
+    local h=min(112,pitch-5)
+    for i,row in ipairs(b.visible) do
+        slots[i]={fruit=row.w,x=12+(i-1)%4*93,y=99+math.floor((i-1)/4)*pitch,
+            size=87,height=h,market=true,match=row.match}
+    end
+    local grid={slots=slots,street=true,h=self.h}
+    if b.detail then
+        local w,m=b.detail.w,b.detail.match
+        local top=math.floor((self.h-338)/2)
+        grid.top=top
+        local function image(f,x)
+            slots[#slots+1]={fruit=f,x=x,y=top+54,size=132,height=127,market=true,front=true}
+        end
+        if m then image(m.pair.a,53) end
+        image(w,m and 205 or 129)
+    end
+    b.layout=grid
+    return grid
+end
 function App:go(page,i)
     self:resetView()
     self.page=page
+    self.booth=nil
     self.modal=nil
     self.modalStack={}
     local s=self.s
+    if page=="shop" and s.business then
+        self:loadStreet(self.streetPageNumber or 1)
+        return
+    end
     if page=="shop" then
         local best=0
         for j,w in ipairs(s.shop) do
@@ -142,6 +209,7 @@ function App:partner()
         return v,sw.singleIdx
     end
     if self.single then return nil end
+    if self.booth then return end
     local w=(self.page=="shop" and s.shop or s.bag)[self.index]
     if not w or w.b then return nil end
     local idx=self.manual
@@ -213,7 +281,7 @@ function App:watchAd(tag,grantFn,successMsg)
     Ads.watch({
         tag=tag,
         onReward=function()
-            if self.s~=targetState then return end
+            if self.s~=targetState or st.uid~=Store.account() or st.locked then return end
             if grantFn(targetState) then
                 if not st:commit() then self:message(st.status)
                 else self:message(successMsg) end
@@ -237,7 +305,16 @@ function App:act(k,i)
     local cue="tap"
     self.lock=.12
     self.toastTime=0
-    if k=="adArenaExtra" then
+    if k=="adStreet" and self.booth and not self.guide and not self.modal then
+        local batch=s.street
+        self:watchAd("finished_street_refresh",function(run)
+            if run.street~=batch or not G.refreshStreet(run) then return false end
+            self.streetPageNumber=1
+            if self.booth then self:loadStreet(1) end
+            return true
+        end,G.STANDS.." 个摊位已换新货")
+        return
+    elseif k=="adArenaExtra" then
         if s.business or s.stage~="market" or not G.closed(s) then return end
         self:watchAd("arena_extra6",function(run)
             if G.adArenaExtra(run) then
@@ -510,6 +587,40 @@ function App:act(k,i)
         end
     elseif k=="arenaHub" then
         self:pushModal("raceMenu")
+    elseif k=="shop" and s.business and s.stage=="market" then
+        changed=G.openStreet(s)
+        self:go("shop")
+        cue=#self.booth.hits>0 and "ding" or "slide"
+    elseif self.booth and k=="streetMate" then
+        local row=self.booth.detail
+        local m=row and row.match
+        if not m or m.count<2 then return end
+        local candidates=G.candidates(s,row.w,nil,true)
+        for j,c in ipairs(candidates) do
+            if c.idx==m.idx then
+                local mate=candidates[j+1]
+                if not mate or not mate.pair then mate=candidates[1] end
+                m.idx,m.pair=mate.idx,mate.pair
+                self.booth.layout=nil
+                cue="ding"
+                break
+            end
+        end
+    elseif self.booth and k=="pickGood" then
+        local row=self.booth.visible[i]
+        if not row then return end
+        self.booth.detail,self.booth.layout=row,nil
+        cue=row.match and "ding" or "pick"
+    elseif self.booth and k=="dismissGood" then
+        self.booth.detail,self.booth.layout=nil,nil
+    elseif self.booth and k=="onlyMatched" then
+        self.onlyMatched=not self.onlyMatched
+        self.booth.only=self.onlyMatched
+        self:streetPage(1)
+        cue="pick"
+    elseif self.booth and (k=="prev" or k=="next") then
+        self:streetPage(self.booth.page+(k=="prev" and -1 or 1))
+        cue="slide"
     elseif k=="market" or k=="shop" or k=="bag" then
         if k=="bag" and s.business then
             self:openCatalog()
@@ -645,15 +756,27 @@ function App:act(k,i)
     elseif k=="justOne" then self.single=true self.trial=nil
     elseif k=="patina" and not s.business then self.overlay=false self.patina=not self.patina
     elseif k=="order" then
-        if G.order(s,self.index) then
-            self:go("bag",#s.bag)
-            self:message(s.business and "单只已存入仓库" or "单只已收入核桃匣")
-            changed=true cue="pick" self.lock=.33
+        if self.booth then
+            local b=self.booth
+            local row=b.detail
+            if row and G.order(s,row.slot,row.n,row.w) then
+                self:loadStreet(b.page)
+                self:message("单只已入库")
+                changed=true cue="pick" self.lock=.3
+            end
+        elseif self.page=="shop" then
+            local _,mateIndex=self:partner()
+            if G.order(s,self.index) then
+                self:go("bag",#s.bag)
+                self.manual=mateIndex
+                self:message("单只已收入核桃匣")
+                changed=true cue="pick" self.lock=.33
+            end
         end
-    elseif k=="combine" or k=="buyPair" then
+    elseif k=="combine" and self.page=="bag" then
         local _,idx=self:partner()
         if s.bag[idx] and s.bag[idx].reserved or k=="combine" and s.bag[self.index].reserved then self:message("配对卡待核实，暂不能合对") return end
-        if G.combine(s,idx,self.index,k=="buyPair") then
+        if G.combine(s,idx,self.index,false) then
             local np=s.bag[#s.bag]
             self:go("bag",#s.bag)
             self:startFx("pair",.68)
@@ -883,6 +1006,11 @@ function App:pointer(phase,x,y,id)
             elseif self.clock-(down.movedAt or 0)>.07 then self.velocity=0 end
             return
         end
+        if self.booth and down.key=="pickGood" and not self.booth.detail and self.booth.pages>1
+            and abs(x-down.x)>42 and abs(x-down.x)>abs(y-down.y)*1.3 then
+            self:act(x<down.x and "next" or "prev")
+            return
+        end
         local hit=self:pick(x,y)
         if down.dist<18 and hit and hit.id==down.id then self:act(down.key,down.param) end
     end
@@ -904,6 +1032,7 @@ function App:tick(dt,real)
         self:pose()
         return
     end
+    if self.booth and self.rank.paired then self:loadStreet(self.booth.page) end
     if self.rank.paired then
         local i=self.rank.paired
         self.rank.paired=nil
@@ -970,6 +1099,11 @@ function App:pose()
     if modal=="arena" or modal=="rank" or modal=="catalog" or modal=="sealed" then
         self.spec={kind="bare",place=place}
         if modal=="catalog" then self.spec.drawers=require("Walnut/Drawers").page(self) end
+        Stage.show(self.spec)
+        return
+    end
+    if self.booth then
+        self.spec={kind="bare",place="dealer",drawers=self:streetLayout()}
         Stage.show(self.spec)
         return
     end

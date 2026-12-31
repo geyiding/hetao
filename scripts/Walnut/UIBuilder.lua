@@ -16,6 +16,7 @@ local text,button,money,signed=P.text,P.button,P.money,P.signed
 local white,gold,soft,jade,red=P.white,P.gold,P.soft,P.jade,P.red
 local min,max,abs,sin=math.min,math.max,math.abs,math.sin
 local Store=require("Walnut/Store")
+local Ads=require("Walnut/Ads")
 local businessNav={{"market","市集"},{"bag","仓库"},{"guide","图鉴"},{"arena","竞技场"},{"rank","盈利榜"}}
 local function dock(app)
     local y=app.h-73
@@ -67,7 +68,12 @@ local function top(app)
             text(17,69,"本局藏品",22,gold,"l","brush",151,255,true)
         end
         local owned=s.business and app.page=="bag" and s.bag[app.index]
-        if s.business and app.spec.pair and not app.overlay then
+        if app.booth then
+            text(313,29,"成品街",24,gold,nil,"brush",124,255,true)
+            text(213,70,G.STANDS.." 摊",15,gold,nil,"bold",60,255,true)
+        elseif owned and owned.retail and app.streetPageNumber and app.single then
+            button("backStreet",181,51,91,37,"继续逛摊","jade","shop",nil,15)
+        elseif s.business and app.spec.pair and not app.overlay then
             button("bareHold",181,51,91,37,app.rawHold and "松开还原" or "按住看白茬",app.rawHold and "gold" or "dark",nil,nil,14)
         else
             text(220,69,owned and Care.label(owned) or s.business and "经营中" or "竞技余"..math.max(0,G.limit(s)-s.opened).."颗",14,s.business and jade or gold,nil,"bold",98,255,true)
@@ -82,7 +88,9 @@ local function top(app)
         P.icon("settings",232,30,gold)
         P.hit("settings",211,9,42,41)
         if Notes.HasUnread(app.store.data.prefs) then P.circle(245,18,4,0xFB4D39) end
-        if s.business then
+        if app.booth then
+            button("adStreet",249,51,128,38,Ads.label("看广告全街换货"),Ads.busy() and "dull" or "jade",nil,nil,15)
+        elseif s.business then
             local count=Store.cardCount(app.store.data)
             button("cards",277,50,99,38,"配对卡  "..count,count>0 and "gold" or "ink",nil,nil,15)
         else button("exit",284,50,90,38,"结账离场","ink",nil,nil,15) end
@@ -590,6 +598,81 @@ local function drawCandidateStrip(app,cands,activeIdx,y,pairSwap)
     end
     return true
 end
+local function street(app)
+    local b=app.booth
+    local grid=app:streetLayout()
+    local y=app.h-140
+    local pulse=.5+.5*sin(app.clock*4)
+    for j,row in ipairs(b.visible) do
+        local slot=grid.slots[j]
+        local x,t,w,h=slot.x,slot.y,slot.size,slot.height
+        -- UI is composited after 3D. Never paint shelf prices over the popup portraits.
+        if not grid.top or t+h<grid.top+54 or t>grid.top+181 then
+            local cx=x+w/2
+            local match=row.match
+            local frame=match and 0xFFDE84 or 0x996947
+            P.polygon({x,t,x+w,t,x+w,t+h,x,t+h},frame,match and 255 or 190,match and 2 or 1)
+            if match then
+                P.fill(x+1,t+1,w-2,18,0x155441,252,3)
+                P.glow(cx,t+10,38,0xFFDE84,25+35*pulse)
+                text(cx,t+10,"点击查看匹配",12.5,0xFFF3BB,nil,"bold",w-4,255,true)
+                P.circle(x+w-3,t+2,2+1.4*pulse,gold)
+            end
+            P.fill(x+1,t+h-19,w-2,18,0x1B1008,221,2)
+            text(cx,t+h-10,"¥ "..money(row.w.cost),14,gold,nil,"bold",w-5)
+            P.hit("good"..j,x,t,w,h,"pickGood",j)
+        end
+    end
+    if #b.visible==0 then
+        heading(b.only and "暂无可配单只" or "本批已售罄",app.h*.41)
+        tagLine(b.only and "换一批货，或先把自开的单只存入仓库" or "看广告换货，或开青皮补充第一摊",app.h*.48)
+    end
+    button("prev",11,y,89,48,"‹ 上页",b.pages>1 and "dark" or "dull")
+    button("onlyMatched",106,y,178,48,b.only and "查看全部  "..#b.all or "只看可配  "..#b.hits,b.only and "gold" or "jade",nil,nil,17)
+    button("next",290,y,89,48,"下页 ›",b.pages>1 and "dark" or "dull")
+    local notice=app.toastTime>0 and app.toast
+    text(195,y+58,notice or (b.only and "按匹配度排序" or "全部单只").."    "..b.page.." / "..b.pages,13,notice and jade or soft,nil,"bold",360)
+    dock(app)
+    local row=b.detail
+    if not row then return end
+    P.count=0
+    P.hit("dismissBackdrop",0,0,390,app.h,"dismissGood")
+    local w,m=row.w,row.match
+    local top=grid.top
+    local function band(y0,height)
+        P.fill(0,y0,390,height,0x070502,195)
+    end
+    -- The two images are real foreground models. Leave their viewports open.
+    band(0,top)
+    band(top+338,app.h-top-338)
+    P.fill(0,top,25,338,0x070502,195)
+    P.fill(365,top,25,338,0x070502,195)
+    local panel=0x24170F
+    local margin=m and 28 or 104
+    P.fill(25,top,340,54,panel)
+    P.fill(25,top+181,340,157,panel)
+    P.fill(25,top+54,margin,127,panel)
+    P.fill(365-margin,top+54,margin,127,panel)
+    if m then P.fill(185,top+54,20,127,panel) end
+    P.polygon({25,top,365,top,365,top+338,25,top+338},gold,230,2)
+    P.hit("detailBody",25,top,340,338,"noop")
+    text(191,top+27,G.standNames[row.n].." · "..D.title(w),19,gold,nil,"serif",270)
+    text(343,top+25,"×",26,soft)
+    P.hit("dismissGood",321,top+2,42,46)
+    if m then
+        text(119,top+196,"我的仓库",14,jade,nil,"bold",122)
+        text(271,top+196,"摊上单只",14,gold,nil,"bold",122)
+        text(195,top+227,string.format("匹配度 %.1f%%  ·  %s",m.pair.matchPct,m.pair.grade),21,jade,nil,"bold",308)
+        text(195,top+257,"预计合价 "..money(G.worth(app.s,m.pair)).."   ·   单只估价 "..money(w.value),14,soft,nil,"bold",312)
+    else
+        text(195,top+207,D.grade(w),19,white,nil,"serif",310)
+        text(195,top+237,"单只估价 "..money(w.value),17,gold)
+        text(195,top+261,"仓库暂时没有合适的单只",14,soft)
+    end
+    local more=m and m.count>1
+    button(more and "streetMate" or "returnShelf",39,top+281,113,43,more and "换个搭档" or "继续逛", "dark",more and "streetMate" or "dismissGood")
+    button("order",160,top+281,191,43,w.cost<=app.s.cash and "买单只 "..money(w.cost) or "还差 "..money(w.cost-app.s.cash),w.cost<=app.s.cash and "lacquer" or "dull",nil,nil,17)
+end
 local function goods(app,base,r,cy,topY,act)
     local shop=app.page=="shop"
     local s=app.s
@@ -721,8 +804,8 @@ local function goods(app,base,r,cy,topY,act)
         elseif #list>1 then mainAction("next",16,124,act,shop and "换件成品" or "换一颗乙","dark")
         else mainAction(shop and "bag" or "shop",16,124,act,shop and (s.business and "看仓库" or "本局藏品") or "逛成品摊","dark") end
         if pair then
-            mainAction(shop and "buyPair" or "combine",151,223,act,
-                shop and (w.cost>s.cash and "还差 "..money(w.cost-s.cash) or string.format("买下成对 %.1f%%",pct))
+            mainAction(shop and "order" or "combine",151,223,act,
+                shop and (w.cost>s.cash and "还差 "..money(w.cost-s.cash) or "买单只 "..money(w.cost))
                 or string.format("结成一对 %.1f%%",pct),
                 "lacquer",not shop or w.cost<=s.cash)
         else
@@ -778,6 +861,13 @@ function U.draw(vg,app)
     local act=h-145
     local y=h*.546
     if app.modal=="catalog" then Modals.draw(app) dock(app) P.endFrame() return end
+    if app.booth and app.modal~="arena" and app.modal~="rank" then
+        top(app)
+        street(app)
+        if app.modal then P.count=0 Modals.draw(app) end
+        P.endFrame()
+        return
+    end
     P.fade(0,h*.517,390,h*.263,0x140D08,0,143)
     P.fill(0,h*.78,390,h*.22,0x140D08,143)
     if app.modal=="arena" or app.modal=="rank" then
